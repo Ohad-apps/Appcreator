@@ -23,3 +23,28 @@ Bold original aesthetics per app (no generic cookie-cutter cards), smooth micro-
 Live data: use keyless APIs from `FREE_APIS.md` only, always with graceful error handling + sample/offline fallback. Never upload user files to a server.
 
 Before finishing: `python scripts/build_site.py && python scripts/qa_app.py --slug <slug>` and fix failures.
+
+## Speed rules (every run is timed; wasted turns = failed builds)
+- **New vite-react-ts app: copy the template, never scaffold from scratch.**
+  `cp -r templates/vite-react-ts apps/<slug>` then replace `APP_SLUG`/`APP_TITLE`,
+  add only the extra deps you need (e.g. `three` + `@types/three`), `cd apps/<slug> && npm install`.
+  The template tsconfig already has `skipLibCheck` and DOM libs — do not rewrite it,
+  do not add `tsconfig.node.json`, do not enable `noUnusedLocals`.
+- **Fixing/upgrading an existing app: smallest possible diff.** Read only the files
+  named in the Issue or found by grep. Edit lines, never rewrite a whole file unless
+  it is under ~80 lines or the Issue asks for a rewrite. Preserve architecture,
+  file names, and working features. Do not reformat untouched code.
+- Batch independent file writes/edits in one turn. Do not re-read files you just wrote.
+- Run `npm run build` once after writing all code, fix ALL reported errors in one
+  pass, then rebuild. Never build after every small edit.
+- Prefer fewer, larger files over many tiny ones; each file costs turns.
+- Keep explanations in your final message to 3 lines max.
+
+## 3D side-view camera sanity (learned the hard way)
+World units are meters. For a side view the camera sits on +Z looking at the subject:
+`camera.position.set(subject.x + lead, subject.y + h, dist)` and
+`camera.lookAt(subject.x + lead, subject.y + h2, 0)` — the lookAt X must be within
+~2m of the camera X, never tens of meters ahead (that tilts the whole world diagonal
+and pushes the subject off-screen). Choose `dist` so the subject is clearly visible:
+dist ≈ visibleWidth / (2 * tan(fov/2) * aspect). Verify numerically before finishing:
+subject must project near screen center.
