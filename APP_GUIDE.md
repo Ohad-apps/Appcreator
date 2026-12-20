@@ -48,3 +48,16 @@ World units are meters. For a side view the camera sits on +Z looking at the sub
 and pushes the subject off-screen). Choose `dist` so the subject is clearly visible:
 dist ≈ visibleWidth / (2 * tan(fov/2) * aspect). Verify numerically before finishing:
 subject must project near screen center.
+
+## Polyfork 3D assets (for 3D games/scenes)
+Polyfork (polyfork.dev) is connected as an MCP server named `polyfork` in opencode.json:
+thousands of free low-poly 3D models (vehicles, characters, buildings, trees, props),
+real-world scale, built for three.js. Prefer a ready Polyfork model over hand-building
+meshes from boxes when the Issue needs recognizable 3D objects — it is faster and looks better.
+- Use the polyfork MCP tools to search and get asset details/URLs. No API key needed for free models.
+- Load models at runtime from their Polyfork CDN URLs (GLB via three.js GLTFLoader, or the
+  ES module) with graceful fallback if the CDN fails. Do NOT commit downloaded model files
+  into the repo (license forbids redistribution of the files).
+- Free models are CC BY 4.0: add a small credit line in the app (footer/about): "3D models: Polyfork (polyfork.dev)".
+- Never use any purchase/buy tool. Free tier only.
+- Keep total model count and triangle budget sane for iPhone Safari; reuse geometries/materials.
