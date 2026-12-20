@@ -1,0 +1,25 @@
+# Appcreator Playbook — read before every run
+
+Build/upgrade exactly one app in `apps/<slug>/` per Issue. Never touch `.github/workflows/`, `scripts/`, `gallery/`, `opencode.json`, `APP_GUIDE.md`, or `FREE_APIS.md`. Never commit `node_modules/` or `dist/`. Zero secrets in frontend code; never embed `NVIDIA_API_KEY` or any private key.
+
+## Stacks (pick best fit; Issue labels `vanilla`/`react` override)
+1. **vanilla**: zero-build `index.html` + `styles.css` + `app.js` (ES modules).
+2. **vite-react-ts**: `package.json`, `vite.config.*` with `base: './'`, `src/...`; CI runs npm install + build into `_site/apps/<slug>/`.
+
+Every app: `app.json` with `slug,title,description,language,direction,stack,tags,apis,icon,issue_number,updated_at`; optional `manifest.json` (relative `start_url`/`scope`: `./`) for standalone PWA. All paths relative (`./...`), never root-absolute — Pages serves under `/Appcreator/`, apps under `/Appcreator/apps/<slug>/`.
+
+## Library arsenal (install per app only if useful; no root bloat)
+- UI/icons: `tailwindcss`, `lucide-react`, `framer-motion`
+- 3D/canvas: `three`, `@types/three`, `pixi.js`, `matter-js`, `canvas-confetti`
+- Data/maps: `recharts`, `chart.js`, `d3`, `leaflet`, `@types/leaflet`
+- Audio: `tone`
+- Files/media/utils: `pdf-lib`, `jszip`, `qrcode`, `html2canvas`, `marked`, `dompurify`, `dexie`, `zod`
+
+Prefer bundled packages or self-contained code over brittle CDNs.
+
+## Craft bar
+Bold original aesthetics per app (no generic cookie-cutter cards), smooth micro-interactions, real working state/persistence (`localStorage`/`IndexedDB`), zero dead buttons, graceful loading/error states. Hebrew apps `dir="rtl"`, English `dir="ltr"`. Responsive: iPhone Safari 390x844 + desktop 1440x900, safe-area insets, tap targets >=44px, zero horizontal overflow, zero `pageerror`/severe `console.error`.
+
+Live data: use keyless APIs from `FREE_APIS.md` only, always with graceful error handling + sample/offline fallback. Never upload user files to a server.
+
+Before finishing: `python scripts/build_site.py && python scripts/qa_app.py --slug <slug>` and fix failures.

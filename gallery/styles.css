@@ -1,0 +1,27 @@
+:root{color-scheme:dark light;--bg:#0b0b10;--card:#17171f;--text:#f4f4f8;--muted:#a7a7b5;--accent:#7c5cff;--line:#262633}
+@media(prefers-color-scheme:light){:root{--bg:#f5f5f9;--card:#fff;--text:#14141a;--muted:#5d5d6b;--line:#e3e3ec}}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--text);
+ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{padding:28px 18px 10px;max-width:1100px;margin:auto}
+h1{margin:0;font-size:34px}header p{color:var(--muted)}
+#search{width:100%;min-height:48px;padding:12px 16px;border-radius:14px;border:1px solid var(--line);
+ background:var(--card);color:var(--text);font-size:16px}
+#tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#tags button{min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);
+ background:var(--card);color:var(--text);cursor:pointer}
+#tags button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;
+ padding:18px;max-width:1100px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;
+ color:var(--text);text-decoration:none;transition:transform .15s}
+.card:active{transform:scale(.98)}
+.card img{width:100%;aspect-ratio:390/500;object-fit:cover;object-position:top;display:block}
+.card .body{padding:16px}.card h2{margin:0 0 6px;font-size:20px}
+.card p{margin:0;color:var(--muted)}
+.badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.badge{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.badge.stack{color:#fff;background:var(--accent);border-color:var(--accent)}
+.badge.api{color:var(--accent);border-color:var(--accent)}
+.empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:64px 20px}
+.empty .big{font-size:56px}.empty code{direction:ltr;unicode-bidi:embed}
