@@ -68,6 +68,16 @@ export const GameCanvas = forwardRef<GameCanvasAPI, Props>((props, ref) => {
     const camera = new THREE.PerspectiveCamera(42, propRef.current.width / propRef.current.height, 0.1, 1200);
     camera.position.set(0, 7, 8.5);
 
+    // Side-view camera distance from fov/aspect so a fixed world width fits the screen.
+    const FOV = 42;
+    const TAN_HALF_FOV = Math.tan((FOV * Math.PI / 180) / 2);
+    const TARGET_WORLD_WIDTH = 55; // meters visible across the screen
+    let camDist = targetCamDist(propRef.current.width / propRef.current.height);
+    function targetCamDist(aspect: number): number {
+      const d = TARGET_WORLD_WIDTH / (2 * TAN_HALF_FOV * aspect);
+      return Math.min(Math.max(d, 14), 60);
+    }
+
     // ---------- sky ----------
     const skyCanvas = document.createElement('canvas');
     skyCanvas.width = 512; skyCanvas.height = 256;
@@ -583,8 +593,11 @@ export const GameCanvas = forwardRef<GameCanvasAPI, Props>((props, ref) => {
         rollF += (rollTargetF - rollF) * 0.25;
         rollR += (rollTargetR - rollR) * 0.25;
 
-        const targetCamX = bike.x + (props.phase === 'start' ? -8 : 26);
-        const targetCamY = bike.y + 6.8;
+        const LEAD = 5;
+        const CAM_HEIGHT = 3.5;
+        const LOOKAT_HEIGHT = 1.5;
+        const targetCamX = bike.x + LEAD;        // lookAt X equals camera X (< 2m apart) -> no world tilt
+        const targetCamY = bike.y + CAM_HEIGHT;
         camPos.x += (targetCamX - camPos.x) * 0.22;
         camPos.y += (targetCamY - camPos.y) * 0.22;
         if (shake > 0.015) {
@@ -593,8 +606,8 @@ export const GameCanvas = forwardRef<GameCanvasAPI, Props>((props, ref) => {
         } else {
           shake = 0;
         }
-        camera.position.set(camPos.x + shakeV.x, camPos.y + shakeV.y, 8.5);
-        camera.lookAt(bike.x + 95, bike.y + 1.0 + Math.min(bike.angle * 0.5, 1.2), 0);
+        camera.position.set(camPos.x + shakeV.x, camPos.y + shakeV.y, camDist);
+        camera.lookAt(bike.x + LEAD, bike.y + LOOKAT_HEIGHT, 0);
 
         sun.position.set(camera.position.x - 220, camera.position.y + 80, camera.position.z - 320);
         glow.position.copy(sun.position);
@@ -633,6 +646,7 @@ export const GameCanvas = forwardRef<GameCanvasAPI, Props>((props, ref) => {
       renderer.setSize(p.width, p.height, false);
       camera.aspect = p.width / p.height;
       camera.updateProjectionMatrix();
+      camDist = targetCamDist(p.width / p.height);
     };
     window.addEventListener('resize', onResize);
 
