@@ -42,6 +42,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/pip
+            ~/.npm
+          key: appcreator-tools-${{ runner.os }}-v1
       - name: Install Playwright and OpenCode
         run: |
           pip install playwright
@@ -100,8 +107,10 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git checkout -b "$BRANCH"
             {
-              echo "Read APP_GUIDE.md and FREE_APIS.md first and follow them exactly."
+              echo "Read APP_GUIDE.md and FREE_APIS.md first and follow them exactly, including Speed rules."
               echo "Build or upgrade exactly one app inside apps/<slug>/ (choose a kebab-case slug)."
+              echo "New vite-react-ts app: cp -r templates/vite-react-ts apps/<slug>, never scaffold configs yourself."
+              echo "Existing app fix/upgrade: smallest possible diff, edit lines, never rewrite whole files or architecture."
               [ -n "${TARGET_SLUG:-}" ] && echo "Target existing slug: $TARGET_SLUG"
               echo "Labels: ${ISSUE_LABELS:-none}. Use only relative ./ paths."
               echo "Never touch .github/workflows/, scripts/, gallery/, opencode.json, APP_GUIDE.md, FREE_APIS.md."
@@ -138,7 +147,7 @@ jobs:
               [ "$qa_code" = "0" ] && break
               round=$((round + 1))
               [ "$round" -le 2 ] || { echo "QA failed after 2 repair rounds"; return 1; }
-              { echo "Fix the QA failures below for apps/$SLUG. Read APP_GUIDE.md. Only edit apps/$SLUG/."
+              { echo "Fix the QA failures below for apps/$SLUG with the smallest possible diff. Only edit apps/$SLUG/. Do not rewrite whole files."
                 tail -n 80 /tmp/build_site.log /tmp/qa.log; } > /tmp/repair.txt
               run_oc /tmp/repair.txt || true
             done
