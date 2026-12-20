@@ -18,6 +18,7 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  actions: write
 
 jobs:
   build_app:
@@ -160,6 +161,9 @@ jobs:
               echo "no-merge label: leaving PR open"
             else
               gh pr merge "$PR_URL" --squash --delete-branch || echo "Auto-merge failed; PR left open"
+              # Merges made with GITHUB_TOKEN do not trigger push workflows,
+              # so dispatch the Pages deploy explicitly (workflow_dispatch does trigger).
+              gh workflow run pages.yml --ref main || echo "Pages dispatch failed"
             fi
             if [ -n "${ISSUE_NUMBER:-}" ]; then
               gh issue comment "$ISSUE_NUMBER" --body "✅ OpenCode ($MODEL) built **$SLUG**, QA + critic passed. PR: $PR_URL · Live after Pages deploy: https://ohad-apps.github.io/Appcreator/apps/$SLUG/"
