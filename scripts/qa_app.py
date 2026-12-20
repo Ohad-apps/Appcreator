@@ -120,9 +120,13 @@ def main():
         desktop = browser.new_page(viewport={"width": 1440, "height": 900})
         report["errors"] += check_page(desktop, f"{base}/apps/{args.slug}/", "app-desktop",
                                        OUT / f"{args.slug}_desktop.png", report)
+        landscape = browser.new_page(viewport={"width": 844, "height": 390})
+        report["errors"] += check_page(landscape, f"{base}/apps/{args.slug}/", "app-landscape",
+                                       OUT / f"{args.slug}_landscape.png", report)
         browser.close()
     server.shutdown()
-    verdict = critic([OUT / f"{args.slug}_mobile.png", OUT / f"{args.slug}_desktop.png"],
+    verdict = critic([OUT / f"{args.slug}_mobile.png", OUT / f"{args.slug}_landscape.png",
+                      OUT / f"{args.slug}_desktop.png"],
                      args.prompt) if args.critic else None
     report["critic"] = verdict
     (OUT / "qa_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
