@@ -97,6 +97,10 @@ jobs:
           import json, os
           cfg = json.load(open("opencode.json"))
           cfg["model"] = "nvidia/" + os.environ["MODEL_ID"]
+          labels = [s.strip() for s in os.environ.get("ISSUE_LABELS", "").split(",")]
+          if "polyfork" in cfg.get("mcp", {}):
+              cfg["mcp"]["polyfork"]["enabled"] = "3d" in labels
+              print("polyfork MCP enabled:", cfg["mcp"]["polyfork"]["enabled"], "(labels:", labels, ")")
           json.dump(cfg, open("opencode.json", "w"), indent=2)
           prov = cfg["provider"]["nvidia"]
           print("cfg model:", cfg["model"], "| baseURL:", prov["options"]["baseURL"], "| npm:", prov["npm"])
@@ -111,6 +115,7 @@ jobs:
               echo "Build or upgrade exactly one app inside apps/<slug>/ (choose a kebab-case slug)."
               echo "New vite-react-ts app: cp -r templates/vite-react-ts apps/<slug>, never scaffold configs yourself."
               echo "Existing app fix/upgrade: smallest possible diff, edit lines, never rewrite whole files or architecture."
+              echo "3D/Polyfork only if the Issue has the 3d label; without it, no three.js, no Polyfork, keep it 2D/light."
               [ -n "${TARGET_SLUG:-}" ] && echo "Target existing slug: $TARGET_SLUG"
               echo "Labels: ${ISSUE_LABELS:-none}. Use only relative ./ paths."
               echo "Never touch .github/workflows/, scripts/, gallery/, opencode.json, APP_GUIDE.md, FREE_APIS.md."
