@@ -1,0 +1,190 @@
+name: Build App with OpenCode
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      target_slug:
+        description: "Existing app slug to upgrade (optional)"
+        required: false
+        type: string
+      prompt:
+        description: "App request (manual run)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  build_app:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.sender.login == 'ohadiyy' &&
+       github.event.issue.user.login == 'ohadiyy' &&
+       (startsWith(github.event.comment.body, '/oc') ||
+        startsWith(github.event.comment.body, '/opencode') ||
+        contains(github.event.comment.body, ' /oc') ||
+        contains(github.event.comment.body, ' /opencode')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright and OpenCode
+        run: |
+          pip install playwright
+          playwright install chromium
+          playwright install-deps chromium
+          curl -fsSL https://opencode.ai/install | bash
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+      - name: Build app, QA, open PR
+        id: build
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+          TARGET_SLUG: ${{ inputs.target_slug }}
+          INPUT_PROMPT: ${{ inputs.prompt }}
+        run: |
+          set -o pipefail
+          main() {
+            set -euo pipefail
+            PRIMARY_MODEL="nvidia/nemotron-3-ultra-550b-a55b"
+            FALLBACK_MODEL="nvidia/nemotron-3.5-super-vl-120b-a12b"
+            API="https://integrate.api.nvidia.com/v1"
+            [ -n "${NVIDIA_API_KEY:-}" ] || { echo "NVIDIA_API_KEY secret missing"; return 1; }
+            echo "NVIDIA_API_KEY length: ${#NVIDIA_API_KEY}"
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $NVIDIA_API_KEY" "$API/models")
+            [ "$code" = "200" ] || { echo "NVIDIA /models HTTP $code"; return 1; }
+            probe() {
+              curl -s -o /tmp/probe.json -w '%{http_code}' -H "Authorization: Bearer $NVIDIA_API_KEY" \
+                -H 'Content-Type: application/json' "$API/chat/completions" \
+                -d "{\"model\":\"$1\",\"messages\":[{\"role\":\"user\",\"content\":\"OK\"}],\"max_tokens\":1}"
+            }
+            MODEL="$PRIMARY_MODEL"
+            if [ "$(probe "$PRIMARY_MODEL")" != "200" ]; then
+              echo "Primary unavailable, probing fallback/critic $FALLBACK_MODEL"
+              [ "$(probe "$FALLBACK_MODEL")" = "200" ] || { echo "Both models unavailable"; return 1; }
+              MODEL="$FALLBACK_MODEL"
+            fi
+            echo "Using model: $MODEL"
+            cp opencode.json /tmp/opencode.json.orig
+            trap 'cp /tmp/opencode.json.orig opencode.json' EXIT
+            set_model() {
+              MODEL_ID="$1" python3 - <<'PY'
+          import json, os
+          cfg = json.load(open("opencode.json"))
+          cfg["model"] = "nvidia/" + os.environ["MODEL_ID"]
+          json.dump(cfg, open("opencode.json", "w"), indent=2)
+          prov = cfg["provider"]["nvidia"]
+          print("cfg model:", cfg["model"], "| baseURL:", prov["options"]["baseURL"], "| npm:", prov["npm"])
+          PY
+            }
+            BRANCH="oc/app-${ISSUE_NUMBER:-manual}-${GITHUB_RUN_ID}"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git checkout -b "$BRANCH"
+            {
+              echo "Read APP_GUIDE.md and FREE_APIS.md first and follow them exactly."
+              echo "Build or upgrade exactly one app inside apps/<slug>/ (choose a kebab-case slug)."
+              [ -n "${TARGET_SLUG:-}" ] && echo "Target existing slug: $TARGET_SLUG"
+              echo "Labels: ${ISSUE_LABELS:-none}. Use only relative ./ paths."
+              echo "Never touch .github/workflows/, scripts/, gallery/, opencode.json, APP_GUIDE.md, FREE_APIS.md."
+              echo "Include apps/<slug>/app.json. Then run: python scripts/build_site.py"
+              echo "--- REQUEST ---"
+              if [ -n "${INPUT_PROMPT:-}" ]; then printf '%s\n' "$INPUT_PROMPT";
+              else printf '%s\n\n%s\n' "$ISSUE_TITLE" "$ISSUE_BODY"; fi
+            } > /tmp/prompt.txt
+            run_oc() {
+              local auto=""
+              opencode run --help 2>&1 | grep -q -- '--auto' && auto="--auto"
+              opencode run $auto "$(cat "$1")"
+            }
+            set_model "$MODEL"
+            run_oc /tmp/prompt.txt || true
+            if [ -z "$(git status --porcelain apps/)" ] && [ "$MODEL" = "$PRIMARY_MODEL" ] \
+               && [ "$(probe "$FALLBACK_MODEL")" = "200" ]; then
+              echo "No changes from primary; retrying with fallback"
+              MODEL="$FALLBACK_MODEL"; set_model "$MODEL"; run_oc /tmp/prompt.txt || true
+            fi
+            [ -n "$(git status --porcelain apps/)" ] || { echo "OpenCode made no changes in apps/"; return 1; }
+            SLUG=$(git status --porcelain apps/ | sed -E 's#^...apps/([^/]+)/.*#\1#' | sort -u | head -1)
+            [ -n "$SLUG" ] && [ "$SLUG" != "registry.json" ] || { echo "Could not detect app slug"; return 1; }
+            echo "App slug: $SLUG"
+            round=0
+            while true; do
+              python scripts/build_site.py > /tmp/build_site.log 2>&1 || true
+              set +e
+              python scripts/qa_app.py --slug "$SLUG" --critic \
+                --prompt "$(cat /tmp/prompt.txt)" > /tmp/qa.log 2>&1
+              qa_code=$?
+              set -e
+              cat /tmp/build_site.log /tmp/qa.log
+              [ "$qa_code" = "0" ] && break
+              round=$((round + 1))
+              [ "$round" -le 2 ] || { echo "QA failed after 2 repair rounds"; return 1; }
+              { echo "Fix the QA failures below for apps/$SLUG. Read APP_GUIDE.md. Only edit apps/$SLUG/."
+                tail -n 80 /tmp/build_site.log /tmp/qa.log; } > /tmp/repair.txt
+              run_oc /tmp/repair.txt || true
+            done
+            mkdir -p thumbs
+            cp "out/${SLUG}_mobile.png" "thumbs/${SLUG}.png" || true
+            python scripts/build_site.py --write-registry
+            git add apps/ thumbs/
+            if git grep --cached -qF -- "$NVIDIA_API_KEY"; then
+              echo "ABORT: NVIDIA_API_KEY found in staged files"; return 1
+            fi
+            git commit -m "feat(app): $SLUG via OpenCode ($MODEL)"
+            git push -u origin "$BRANCH"
+            PR_URL=$(gh pr create --base main --head "$BRANCH" \
+              --title "App: ${ISSUE_TITLE:-$SLUG}" \
+              --body "Built by OpenCode with \`$MODEL\`. QA + VL critic passed. Screenshots in workflow artifacts.")
+            echo "pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
+            echo "model=$MODEL" >> "$GITHUB_OUTPUT"
+            echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
+            if echo ",${ISSUE_LABELS:-}," | grep -q ',no-merge,'; then
+              echo "no-merge label: leaving PR open"
+            else
+              gh pr merge "$PR_URL" --squash --delete-branch || echo "Auto-merge failed; PR left open"
+            fi
+            if [ -n "${ISSUE_NUMBER:-}" ]; then
+              gh issue comment "$ISSUE_NUMBER" --body "✅ OpenCode ($MODEL) built **$SLUG**, QA + critic passed. PR: $PR_URL · Live after Pages deploy: https://ohad-apps.github.io/Appcreator/apps/$SLUG/"
+            fi
+          }
+          main 2>&1 | tee /tmp/build.log
+      - name: Upload screenshots and QA report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-screenshots
+          path: |
+            out/*.png
+            out/qa_report.json
+          if-no-files-found: ignore
+      - name: Comment failure on issue
+        if: failure() && github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          { echo '❌ Build failed. Log tail:'
+            echo '```'
+            tail -n 40 /tmp/build.log 2>/dev/null || echo '(no log)'
+            echo '```'
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > /tmp/fail.md
+          gh issue comment "$ISSUE_NUMBER" --body-file /tmp/fail.md
