@@ -164,6 +164,11 @@ jobs:
               echo "ABORT: NVIDIA_API_KEY found in staged files"; return 1
             fi
             git commit -m "feat(app): $SLUG via OpenCode ($MODEL)"
+            # If main moved during the run (e.g. workflow edited), rebase so the
+            # branch workflow files match main; otherwise GitHub rejects the push
+            # (GITHUB_TOKEN has no workflows permission).
+            git fetch origin main
+            git rebase origin/main || git rebase --abort
             git push -u origin "$BRANCH"
             PR_URL=$(gh pr create --base main --head "$BRANCH" \
               --title "App: ${ISSUE_TITLE:-$SLUG}" \
