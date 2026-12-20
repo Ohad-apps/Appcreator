@@ -168,6 +168,7 @@ jobs:
             # branch workflow files match main; otherwise GitHub rejects the push
             # (GITHUB_TOKEN has no workflows permission).
             git fetch origin main
+            git restore --worktree . || true
             git rebase origin/main || git rebase --abort
             git push -u origin "$BRANCH"
             PR_URL=$(gh pr create --base main --head "$BRANCH" \
