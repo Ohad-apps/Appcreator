@@ -49,7 +49,9 @@ and pushes the subject off-screen). Choose `dist` so the subject is clearly visi
 dist ≈ visibleWidth / (2 * tan(fov/2) * aspect). Verify numerically before finishing:
 subject must project near screen center.
 
-## Polyfork 3D assets (for 3D games/scenes)
+## Polyfork 3D assets (ONLY when the Issue has the `3d` label)
+Without the `3d` label: no three.js, no Polyfork, no 3D — keep the app 2D/light.
+The workflow also disables the Polyfork MCP server unless the label is present.
 Polyfork (polyfork.dev) is connected as an MCP server named `polyfork` in opencode.json:
 thousands of free low-poly 3D models (vehicles, characters, buildings, trees, props),
 real-world scale, built for three.js. Prefer a ready Polyfork model over hand-building
