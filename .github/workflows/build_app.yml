@@ -82,12 +82,20 @@ jobs:
             code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $NVIDIA_API_KEY" "$API/models")
             [ "$code" = "200" ] || { echo "NVIDIA /models HTTP $code"; return 1; }
             probe() {
-              curl -s -o /tmp/probe.json -w '%{http_code}' -H "Authorization: Bearer $NVIDIA_API_KEY" \
-                -H 'Content-Type: application/json' "$API/chat/completions" \
-                -d "{\"model\":\"$1\",\"messages\":[{\"role\":\"user\",\"content\":\"OK\"}],\"max_tokens\":64}"
+              local code attempt
+              for attempt in 1 2; do
+                code=$(curl -s --max-time 120 -o /tmp/probe.json -w '%{http_code}' -H "Authorization: Bearer $NVIDIA_API_KEY" \
+                  -H 'Content-Type: application/json' "$API/chat/completions" \
+                  -d "{\"model\":\"$1\",\"messages\":[{\"role\":\"user\",\"content\":\"OK\"}],\"max_tokens\":256,\"reasoning_effort\":\"low\",\"stream\":false}") || code="000"
+                echo "Kimi probe attempt $attempt: HTTP $code"
+                head -c 500 /tmp/probe.json 2>/dev/null; echo
+                [ "$code" = "200" ] && return 0
+                case "$code" in 429|5*|000) [ "$attempt" = "1" ] && sleep 15 ;; *) return 1 ;; esac
+              done
+              return 1
             }
             MODEL="$PRIMARY_MODEL"
-            if [ "$(probe "$PRIMARY_MODEL")" != "200" ]; then
+            if ! probe "$PRIMARY_MODEL"; then
               echo "Kimi probe failed - stopping, no fallback model"
               return 1
             fi
