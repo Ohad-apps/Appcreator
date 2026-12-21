@@ -50,124 +50,125 @@ def check_page(page, url, name, shot, report):
         # (visible only), else tap canvas center. A menu screenshot proves nothing.
         if name.startswith("app-"):
             page.evaluate("""() => {
-            const els = [...document.querySelectorAll('button,[role=button]')]
-              .filter(e => e.offsetParent !== null);
-            const start = els.find(e => /התחל|שחק|start|play/i.test(e.textContent || ''));
-            const safe = start || els.find(e => !/מחק|delete|remove|איפוס|reset|השתק|mute/i.test(e.textContent || ''));
-            if (safe) { safe.click(); return; }
-            const c = document.querySelector('canvas');
-            if (c) { const r = c.getBoundingClientRect();
-              c.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,
-                clientX: r.left + r.width/2, clientY: r.top + r.height/2})); }
-          }""")
-          page.wait_for_timeout(2200)
-          if shot:
-              page.screenshot(path=str(shot))
-              err = content_check(shot, name)
-              if err: errors.append(err)
-      except Exception as e:
-          errors.append(f"{name}: {e}")
-      errors += [f"{name} pageerror: {e}" for e in page_errors]
-      errors += [f"{name} failed local asset: {e}" for e in failed_local]
-      severe = [e for e in console_errors if "favicon" not in e]
-      errors += [f"{name} console.error: {e}" for e in severe]
-      report.setdefault("warnings", []).extend(warnings)
-      return errors
+              const els = [...document.querySelectorAll('button,[role=button]')]
+                .filter(e => e.offsetParent !== null);
+              const start = els.find(e => /התחל|שחק|start|play/i.test(e.textContent || ''));
+              const safe = start || els.find(e => !/מחק|delete|remove|איפוס|reset|השתק|mute/i.test(e.textContent || ''));
+              if (safe) { safe.click(); return; }
+              const c = document.querySelector('canvas');
+              if (c) { const r = c.getBoundingClientRect();
+                c.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,
+                  clientX: r.left + r.width/2, clientY: r.top + r.height/2})); }
+            }""")
+            page.wait_for_timeout(2200)
+        if shot:
+            page.screenshot(path=str(shot))
+            if name.startswith("app-"):
+                err = content_check(shot, name)
+                if err: errors.append(err)
+    except Exception as e:
+        errors.append(f"{name}: {e}")
+    errors += [f"{name} pageerror: {e}" for e in page_errors]
+    errors += [f"{name} failed local asset: {e}" for e in failed_local]
+    severe = [e for e in console_errors if "favicon" not in e]
+    errors += [f"{name} console.error: {e}" for e in severe]
+    report.setdefault("warnings", []).extend(warnings)
+    return errors
 
-  def content_check(shot, name):
-      """Fail near-blank screenshots (sky/black strip only) without the critic."""
-      try:
-          from PIL import Image
-          im = Image.open(shot).convert("L").resize((96, 96))
-          px = list(im.getdata()); mean = sum(px) / len(px)
-          var = sum((v - mean) ** 2 for v in px) / len(px)
-          # rows with real content: a letterboxed strip leaves most rows flat
-          rows = [px[r*96:(r+1)*96] for r in range(96)]
-          flat = sum(1 for row in rows if max(row) - min(row) < 12)
-          if var < 120 or flat > 70:
-              return f"{name}: screenshot looks blank/letterboxed (var={var:.0f} flat_rows={flat}/96)"
-      except Exception as e:
-          print(f"content_check skipped: {e}")
-      return None
+def content_check(shot, name):
+    """Fail near-blank screenshots (sky/black strip only) without the critic."""
+    try:
+        from PIL import Image
+        im = Image.open(shot).convert("L").resize((96, 96))
+        px = list(im.getdata()); mean = sum(px) / len(px)
+        var = sum((v - mean) ** 2 for v in px) / len(px)
+        # rows with real content: a letterboxed strip leaves most rows flat
+        rows = [px[r*96:(r+1)*96] for r in range(96)]
+        flat = sum(1 for row in rows if max(row) - min(row) < 12)
+        if var < 120 or flat > 70:
+            return f"{name}: screenshot looks blank/letterboxed (var={var:.0f} flat_rows={flat}/96)"
+    except Exception as e:
+        print(f"content_check skipped: {e}")
+    return None
 
-  def critic(shots, prompt):
-      key = os.environ.get("NVIDIA_API_KEY", "")
-      if not key:
-          return None
-      content = [{"type": "text", "text":
-          "You are a strict visual QA critic. Issue prompt: " + (prompt or "(none)") +
-          "\nEvaluate visual polish, layout, contrast, RTL/LTR correctness, clipping, "
-          "and fidelity to the prompt. Screenshots are taken AFTER starting the app. "
-          "If a screenshot shows only sky/black/empty scene, a letterboxed strip, "
-          "clipped controls, or the main subject missing/off-screen, score <= 3. "
-          "Reply ONLY JSON: "
-          '{"score":1-10,"summary":"...","defects":["..."]}'}]
-      for s in shots:
-          if Path(s).exists():
-              img = base64.b64encode(Path(s).read_bytes()).decode()
-              content.append({"type": "image_url",
-                              "image_url": {"url": "data:image/png;base64," + img}})
-      body = {"model": CRITIC_MODEL, "max_tokens": 600, "temperature": 0.2,
-              "messages": [{"role": "user", "content": content}]}
-      req = urllib.request.Request(
-          "https://integrate.api.nvidia.com/v1/chat/completions",
-          data=json.dumps(body).encode(),
-          headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
-      try:
-          with urllib.request.urlopen(req, timeout=120) as r:
-              text = json.load(r)["choices"][0]["message"]["content"]
-          return json.loads(text[text.index("{"):text.rindex("}") + 1])
-      except Exception as e:
-          print(f"critic unavailable, skipping: {e}")
-          return None
+def critic(shots, prompt):
+    key = os.environ.get("NVIDIA_API_KEY", "")
+    if not key:
+        return None
+    content = [{"type": "text", "text":
+        "You are a strict visual QA critic. Issue prompt: " + (prompt or "(none)") +
+        "\nEvaluate visual polish, layout, contrast, RTL/LTR correctness, clipping, "
+        "and fidelity to the prompt. Screenshots are taken AFTER starting the app. "
+        "If a screenshot shows only sky/black/empty scene, a letterboxed strip, "
+        "clipped controls, or the main subject missing/off-screen, score <= 3. "
+        "Reply ONLY JSON: "
+        '{"score":1-10,"summary":"...","defects":["..."]}'}]
+    for s in shots:
+        if Path(s).exists():
+            img = base64.b64encode(Path(s).read_bytes()).decode()
+            content.append({"type": "image_url",
+                            "image_url": {"url": "data:image/png;base64," + img}})
+    body = {"model": CRITIC_MODEL, "max_tokens": 600, "temperature": 0.2,
+            "messages": [{"role": "user", "content": content}]}
+    req = urllib.request.Request(
+        "https://integrate.api.nvidia.com/v1/chat/completions",
+        data=json.dumps(body).encode(),
+        headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            text = json.load(r)["choices"][0]["message"]["content"]
+        return json.loads(text[text.index("{"):text.rindex("}") + 1])
+    except Exception as e:
+        print(f"critic unavailable, skipping: {e}")
+        return None
 
-  def main():
-      ap = argparse.ArgumentParser()
-      ap.add_argument("--slug", required=True)
-      ap.add_argument("--critic", action="store_true")
-      ap.add_argument("--prompt", default="")
-      args = ap.parse_args()
-      OUT.mkdir(exist_ok=True)
-      if not (SITE / "index.html").exists():
-          print("QA FAILED: _site/index.html missing — run scripts/build_site.py first")
-          return 1
-      server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-      threading.Thread(target=server.serve_forever, daemon=True).start()
-      base = f"http://127.0.0.1:{server.server_address[1]}{PREFIX}"
-      report = {"slug": args.slug, "errors": [], "warnings": []}
-      from playwright.sync_api import sync_playwright
-      with sync_playwright() as pw:
-          browser = pw.chromium.launch()
-          mobile = browser.new_page(viewport={"width": 390, "height": 844})
-          report["errors"] += check_page(mobile, base + "/", "gallery",
-                                         OUT / "gallery_mobile.png", report)
-          report["errors"] += check_page(mobile, f"{base}/apps/{args.slug}/", "app-mobile",
-                                         OUT / f"{args.slug}_mobile.png", report)
-          mobile.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
-          mobile.wait_for_timeout(400)
-          mobile.screenshot(path=str(OUT / f"{args.slug}_mobile_scroll.png"))
-          desktop = browser.new_page(viewport={"width": 1440, "height": 900})
-          report["errors"] += check_page(desktop, f"{base}/apps/{args.slug}/", "app-desktop",
-                                         OUT / f"{args.slug}_desktop.png", report)
-          landscape = browser.new_page(viewport={"width": 844, "height": 390})
-          report["errors"] += check_page(landscape, f"{base}/apps/{args.slug}/", "app-landscape",
-                                         OUT / f"{args.slug}_landscape.png", report)
-          browser.close()
-      server.shutdown()
-      verdict = critic([OUT / f"{args.slug}_mobile.png", OUT / f"{args.slug}_landscape.png",
-                        OUT / f"{args.slug}_desktop.png"],
-                       args.prompt) if args.critic else None
-      report["critic"] = verdict
-      (OUT / "qa_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
-      if report["errors"]:
-          print("QA FAILED"); [print(" -", e) for e in report["errors"]]
-          return 1
-      if verdict and verdict.get("score", 10) < 7:
-          print(f"QA CRITIC FAIL score={verdict['score']}: {verdict.get('summary')}")
-          [print(" -", d) for d in verdict.get("defects", [])]
-          return 2
-      print(f"QA PASSED slug={args.slug} critic={verdict.get('score') if verdict else 'skipped'}")
-      return 0
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--slug", required=True)
+    ap.add_argument("--critic", action="store_true")
+    ap.add_argument("--prompt", default="")
+    args = ap.parse_args()
+    OUT.mkdir(exist_ok=True)
+    if not (SITE / "index.html").exists():
+        print("QA FAILED: _site/index.html missing — run scripts/build_site.py first")
+        return 1
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}{PREFIX}"
+    report = {"slug": args.slug, "errors": [], "warnings": []}
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        mobile = browser.new_page(viewport={"width": 390, "height": 844})
+        report["errors"] += check_page(mobile, base + "/", "gallery",
+                                       OUT / "gallery_mobile.png", report)
+        report["errors"] += check_page(mobile, f"{base}/apps/{args.slug}/", "app-mobile",
+                                       OUT / f"{args.slug}_mobile.png", report)
+        mobile.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
+        mobile.wait_for_timeout(400)
+        mobile.screenshot(path=str(OUT / f"{args.slug}_mobile_scroll.png"))
+        desktop = browser.new_page(viewport={"width": 1440, "height": 900})
+        report["errors"] += check_page(desktop, f"{base}/apps/{args.slug}/", "app-desktop",
+                                       OUT / f"{args.slug}_desktop.png", report)
+        landscape = browser.new_page(viewport={"width": 844, "height": 390})
+        report["errors"] += check_page(landscape, f"{base}/apps/{args.slug}/", "app-landscape",
+                                       OUT / f"{args.slug}_landscape.png", report)
+        browser.close()
+    server.shutdown()
+    verdict = critic([OUT / f"{args.slug}_mobile.png", OUT / f"{args.slug}_landscape.png",
+                      OUT / f"{args.slug}_desktop.png"],
+                     args.prompt) if args.critic else None
+    report["critic"] = verdict
+    (OUT / "qa_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
+    if report["errors"]:
+        print("QA FAILED"); [print(" -", e) for e in report["errors"]]
+        return 1
+    if verdict and verdict.get("score", 10) < 7:
+        print(f"QA CRITIC FAIL score={verdict['score']}: {verdict.get('summary')}")
+        [print(" -", d) for d in verdict.get("defects", [])]
+        return 2
+    print(f"QA PASSED slug={args.slug} critic={verdict.get('score') if verdict else 'skipped'}")
+    return 0
 
-  if __name__ == "__main__":
-      sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())
