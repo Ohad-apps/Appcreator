@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE, OUT, PREFIX = ROOT / "_site", ROOT / "out", "/Appcreator"
-CRITIC_MODELS = ["moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3.5-super-vl-120b-a12b"]  # Kimi primary, Nemotron fallback
+CRITIC_MODEL = "moonshotai/kimi-k3.1-pro"  # Kimi only, no fallback (Ohad 2026-12-21)
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, path):
@@ -127,13 +127,11 @@ def critic(shots, prompt):
             img = base64.b64encode(Path(s).read_bytes()).decode()
             content.append({"type": "image_url",
                             "image_url": {"url": "data:image/png;base64," + img}})
-    for model in CRITIC_MODELS:
+    model = CRITIC_MODEL
+    if True:
         body = {"model": model, "max_tokens": 2000, "temperature": 0.2,
+                "reasoning_effort": "low",
                 "messages": [{"role": "user", "content": content}]}
-        if model.startswith("moonshotai/"):
-            body["reasoning_effort"] = "low"
-        else:
-            body["chat_template_kwargs"] = {"enable_thinking": False}
         req = urllib.request.Request(
             "https://integrate.api.nvidia.com/v1/chat/completions",
             data=json.dumps(body).encode(),
@@ -144,8 +142,8 @@ def critic(shots, prompt):
             print(f"critic model: {model}")
             return json.loads(text[text.index("{"):text.rindex("}") + 1])
         except Exception as e:
-            print(f"critic {model} unavailable: {e}")
-    print("critic unavailable, skipping")
+            print(f"Kimi critic failed: {e}")
+    print("Kimi critic failed: no result (no fallback model)")
     return None
 
 def main():
