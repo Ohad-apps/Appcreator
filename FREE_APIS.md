@@ -52,6 +52,13 @@ Windy Webcams (worldwide scenic cams) needs a free API key -> server-side
 only, never in frontend code. There is no keyless worldwide scenic-webcam
 API; the three catalogs above are the reliable keyless option.
 
+Israel: no official live-camera API (checked 2026-12-21). Netivei Israel
+traffic cameras are internal-only; data.gov.il has camera *locations* only
+(Beer Sheva security cameras `cameras-br7`, enforcement cameras), no feeds.
+Israeli scenic cams (Tel Aviv beaches, Jerusalem/Kotel, Haifa, Eilat) exist
+via Windy (key required), beachcam.co.il, and YouTube live streams -
+embed-only, no keyless JSON catalog.
+
 ## Finance, FX & crypto
 | API | Endpoint | Limits / caveats |
 |---|---|---|
