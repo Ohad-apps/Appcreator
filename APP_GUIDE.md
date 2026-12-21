@@ -63,3 +63,17 @@ meshes from boxes when the Issue needs recognizable 3D objects — it is faster 
 - Free models are CC BY 4.0: add a small credit line in the app (footer/about): "3D models: Polyfork (polyfork.dev)".
 - Never use any purchase/buy tool. Free tier only.
 - Keep total model count and triangle budget sane for iPhone Safari; reuse geometries/materials.
+
+## Canvas / virtual-resolution rules (learned the hard way)
+- If you draw in a fixed virtual space (e.g. 960x540), you MUST scale the context:
+  `ctx.setTransform(dpr*cssW/VW, 0, 0, dpr*cssH/VH, 0, 0)`. Resizing the canvas
+  element without scaling the transform crops the scene to the top-left corner —
+  the subject ends up off-canvas and only sky/background shows. This shipped twice.
+- Canvas fills the full viewport in BOTH portrait (390x844) and landscape
+  (844x390). No letterboxed strip. Prefer a dynamic virtual height
+  (VH = VW * h / w) over fixed 16:9 in portrait.
+- A start menu must be VISIBLE on load if the app starts in a menu state
+  (never ship a `hidden` start screen). QA clicks start and screenshots the
+  RUNNING app in both orientations; a blank/sky-only screenshot fails QA.
+- Rotate prompts must never block play; the scene stays visible and playable
+  in portrait.
