@@ -36,11 +36,19 @@ def main():
         f = " or ".join(f"Id eq {i}" for i in cmt_ids)
         for c in get("KNS_Committee", filter=f, select="Id,Name", top=100):
             committees[c["Id"]] = c["Name"]
-    committee_sessions = [{
-        "committee": committees.get(s["CommitteeID"], "ועדה"),
-        "start": s["StartDate"], "finish": s.get("FinishDate"),
-        "location": s.get("Location"), "status": s.get("StatusDesc"),
-    } for s in sessions]
+    committee_sessions = []
+    for s in sessions:
+        items = get("KNS_CmtSessionItem",
+            filter=f"CommitteeSessionID eq {s['Id']}", orderby="Ordinal", top=20)
+        bcast = get("KNS_BroadcastCommitteSession",
+            filter=f"Id eq {s['Id']}", top=1)
+        committee_sessions.append({
+            "committee": committees.get(s["CommitteeID"], "ועדה"),
+            "start": s["StartDate"], "finish": s.get("FinishDate"),
+            "location": s.get("Location"), "status": s.get("StatusDesc"),
+            "items": [{"name": i["Name"]} for i in items],
+            "broadcast_url": (bcast[0].get("BroadcastUrl") if bcast else None),
+        })
 
     plenum = get("KNS_PlenumSession",
         filter=f"StartDate ge {day(today)}", orderby="StartDate", top=3)
