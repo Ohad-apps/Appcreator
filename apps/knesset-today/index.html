@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="לוח זמנים, ועדות והצבעות מהכנסת">
+<title>מה קורה בכנסת – ועדות, מליאה והצבעות היום</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="header">
+  <div class="title-row">
+    <div class="app-title">🏛️ מה קורה בכנסת</div>
+    <div class="meta"><span id="elDate"></span> <span class="sep">·</span> <span id="elUpdated">עודכן --:--</span></div>
+  </div>
+  <button class="btn-refresh" type="button" aria-label="רענון נתונים מהאתר של הכנסת" title="רענון">↻</button>
+</header>
+
+<div id="notice" class="notice">לא נטען נתונים חיים מאתר הכנסת — מוצגת לדוגמה</div>
+
+<main class="wrap">
+  <section class="card live">
+    <h2>עכשיו בכנסת</h2>
+    <div id="live" class="live-strip"><div class="empty">טוען נתונים…</div></div>
+  </section>
+
+  <section class="card">
+    <h2>ועדות היום</h2>
+    <div id="committees" class="timeline"><div class="empty">טוען נתונים…</div></div>
+  </section>
+
+  <section class="card">
+    <h2>מליאה</h2>
+    <div id="plenum"><div class="empty">טוען נתונים…</div></div>
+  </section>
+
+  <section class="card">
+    <h2>הצבעות אחרונות</h2>
+    <div id="votes"><div class="empty">טוען נתונים…</div></div>
+  </section>
+</main>
+
+<footer class="attrib">מקור: אתר הכנסת (OData)</footer>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
