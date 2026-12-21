@@ -5,7 +5,9 @@
   "language": "he",
   "direction": "rtl",
   "stack": "vanilla",
-  "tags": ["knesset", "news"],
+  "tags": ["knesset", "news", "broadcast", "live"],
   "apis": ["Knesset OData"],
-  "icon": "\uD83C\uDFEB\uFE0F"
+  "icon": "\uD83C\uDFEB\uFE0F",
+  "issue_number": 20,
+  "updated_at": "2026-12-21"
 }

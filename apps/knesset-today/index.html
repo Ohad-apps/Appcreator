@@ -31,16 +31,20 @@
   <section class="section live-stream" id="live-stream">
     <div class="live-head">
       <span class="live-dot" aria-hidden="true"></span>
-      <span class="live-label">שידור חי · ערוץ הכנסת</span>
+      <span id="elNowPlaying" class="live-label">מה משודר עכשיו</span>
+      <button id="btn-pip" class="pip-btn" type="button" aria-label="חלון צף" hidden>חלון צף</button>
     </div>
     <div class="player-wrap">
-      <video id="knesset-player" controls playsinline preload="none" poster=""></video>
+      <video id="knesset-player" controls playsinline muted preload="none"></video>
+      <button id="btn-sound" class="sound-btn hidden" type="button" aria-label="הפעלת קול">הפעלת קול</button>
       <button id="live-play" class="live-play" type="button" aria-label="הפעלת שידור חי" direction="ltr">
         <svg class="live-play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.616v12.768L18.69 12z"/></svg>
         <span class="live-play-text">הפעלת שידור חי</span>
       </button>
+      <iframe id="live-iframe" class="live-iframe hidden" src="" allowfullscreen></iframe>
     </div>
     <p id="live-error" class="live-error">השידור אינו זמין כרגע</p>
+    <a id="elArchive" class="archive-link" href="https://www.knesset.tv/" target="_blank" rel="noopener">להקלטות דיונים קודמים באתר ערוץ הכנסת</a>
     <p class="live-caption">ערוץ הכנסת · השידור עשוי להציג מליאה או דיון נבחר</p>
   </section>
 

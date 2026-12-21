@@ -123,6 +123,7 @@ body {
 .live-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--ink); color: var(--paper); border: none; cursor: pointer; padding: 0; margin: 0; font-family: 'Heebo', sans-serif; font-size: 17px; font-weight: 700; direction: ltr; }
 .live-play-icon { width: 32px; height: 32px; fill: var(--paper); flex-shrink: 0; }
 .live-play.hidden { display: none !important; }
+.hidden { display: none !important; }
 .live-error { display: none; font: 12px 'Heebo', sans-serif; color: var(--red); margin: 8px 0 0; text-align: right; }
 .live-error.show { display: block; }
 .live-caption { font: 12px 'Heebo', sans-serif; color: var(--muted); margin: 6px 0 0; text-align: right; }
@@ -146,3 +147,27 @@ body {
 .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: var(--paper); border-top: 1px var(--hairline); padding: 10px 20px max(10px, env(safe-area-inset-bottom)); z-index: 20; display: flex; justify-content: space-between; }
 .nav-item { font: 13px 'Heebo', sans-serif; color: var(--ink); text-decoration: none; padding: 6px 0; }
 .nav-item.active { color: var(--red); border-bottom: 2px solid var(--red); }
+
+.pip-btn {
+  position: absolute; top: 6px; left: 6px; z-index: 5;
+  width: 44px; height: 44px;
+  border: 1px solid var(--ink); background: var(--ink); color: var(--paper);
+  font-family: 'Heebo', sans-serif; font-size: 12px; font-weight: 700; line-height: 1.25;
+  text-align: center; border-radius: 0; cursor: pointer; padding: 0; margin: 0; direction: ltr;
+}
+.pip-btn[hidden] { display: none !important; }
+.sound-btn {
+  position: absolute; inset: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  background: var(--ink); color: var(--paper); border: none; cursor: pointer;
+  font-family: 'Heebo', sans-serif; font-size: 17px; font-weight: 700;
+  padding: 14px 18px; direction: ltr;
+}
+.live-iframe { width: 100%; height: 100%; display: block; border: none; }
+.archive-link {
+  font-family: 'Heebo', sans-serif; font-size: 15px; color: var(--ink);
+  text-decoration: underline; text-underline-offset: 2px;
+  display: block; text-align: right; margin: 10px 0 0;
+}
+.archive-link:hover { color: var(--red); }
+.c-stale { color: var(--muted); }

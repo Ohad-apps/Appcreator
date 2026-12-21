@@ -16,13 +16,26 @@ const elLiveStream = document.getElementById('live-stream');
 const elPlayer = document.getElementById('knesset-player');
 const elPlayBtn = document.getElementById('live-play');
 const elLiveError = document.getElementById('live-error');
+const elNowPlaying = document.getElementById('elNowPlaying');
+const elSoundBtn = document.getElementById('btn-sound');
+const elPipBtn = document.getElementById('btn-pip');
+const elIframe = document.getElementById('live-iframe');
 
 const HLS_SRC = 'https://kneset.gostreaming.tv/p2-kneset/_definst_/myStream/playlist.m3u8';
 const HLS_CDN = 'https://cdn.jsdelivr.net/npm/hls.js@1';
+const EMBED_SRC = 'https://watch.knesset.tv/?src=' + encodeURIComponent(HLS_SRC) + '&live=true&mute=true';
+const STALE_HOURS = 3;
 
 let hls = null;
 let hlsPromise = null;
 const expanded = new Map();
+
+let streamOK = false;
+let streamTimer = null;
+let previewStarted = false;
+let audioUnmuted = false;
+let previewActive = false;
+const TAP_ONLY = matchMedia('(prefers-reduced-motion: reduce)').matches || (!!navigator.connection && navigator.connection.saveData);
 
 let data = null;
 let liveLoaded = false;
@@ -61,14 +74,128 @@ function statusOf(s, now) {
   const finish = s.finish ? parse(s.finish) : null;
   const today = toILKey(now);
   const started = start <= now;
+  const staleLimit = new Date(now - STALE_HOURS * 60 * 60 * 1000);
   if (finish) {
     if (started && now < finish) return 'live';
     if (now >= finish) return 'past';
     return 'upcoming';
   }
-  if (started && toILKey(start) === today && s.status === 'פעילה') return 'live';
+  if (started && toILKey(start) === today && start > staleLimit && s.status === 'פעילה') return 'live';
+  if (started && start <= staleLimit) return 'stale';
   if (toILKey(start) < today) return 'past';
   return 'upcoming';
+}
+
+function plenumOngoing(p, now) {
+  const start = parse(p.start);
+  const finish = p.finish ? parse(p.finish) : null;
+  return start <= now && (!finish || now < finish);
+}
+
+function renderNowPlaying() {
+  if (!elNowPlaying || !data) return;
+  const now = new Date();
+  const sessions = (data.committee_sessions || []);
+  const live = sessions.find(s => statusOf(s, now) === 'live');
+  if (live) { elNowPlaying.textContent = 'כנראה משודר: משודר כעת: ' + esc(live.committee); return; }
+  if (((data.plenum || [])).some(p => plenumOngoing(p, now))) { elNowPlaying.textContent = 'כנראה משודר: משודר כעת: מליאת הכנסת'; return; }
+  elNowPlaying.textContent = 'ערוץ הכנסת · שידורים חיים מהמשכן';
+}
+
+function clearStreamTimer() { if (streamTimer) { clearTimeout(streamTimer); streamTimer = null; } }
+
+function hideSound() { if (elSoundBtn) elSoundBtn.classList.add('hidden'); }
+function showSound() { if (TAP_ONLY) return; if (elSoundBtn) elSoundBtn.classList.remove('hidden'); }
+
+function markStreamOk() {
+  if (streamOK) return;
+  streamOK = true;
+  clearStreamTimer();
+  if (elPlayBtn) elPlayBtn.classList.add('hidden');
+  if (elIframe) elIframe.classList.add('hidden');
+  hideSound();
+  try { if (elPlayer) elPlayer.muted = !audioUnmuted; } catch {}
+}
+
+const onStreamOk = function () { markStreamOk(); };
+
+function onStreamFail() {
+  if (streamOK) return;
+  streamOK = true;
+  clearStreamTimer();
+  showIframeFallback();
+}
+
+function showIframeFallback() {
+  if (elPlayer) {
+    try { elPlayer.pause(); } catch {}
+    try { elPlayer.classList.add('hidden'); elPlayer.removeAttribute('src'); elPlayer.load(); } catch {}
+  }
+  if (hls) { try { hls.destroy(); } catch {} hls = null; }
+  if (elPlayBtn) elPlayBtn.classList.add('hidden');
+  hideSound();
+  if (!elIframe) return;
+  elIframe.classList.remove('hidden');
+  elIframe.src = EMBED_SRC;
+  elIframe.onload = () => { streamOK = true; };
+  elIframe.onerror = () => {
+    if (streamOK) return;
+    streamOK = true;
+    if (elLiveError) elLiveError.classList.add('show');
+    if (elPlayBtn) elPlayBtn.classList.remove('hidden');
+  };
+}
+
+async function loadHls() {
+  if (hls) return;
+  if (!hlsPromise) {
+    hlsPromise = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = HLS_CDN;
+      sc.onload = resolve;
+      sc.onerror = reject;
+      document.head.appendChild(sc);
+    });
+  }
+  await hlsPromise;
+}
+
+async function startStream(forceMuted) {
+  if (!elPlayer) return;
+  if (elLiveError) elLiveError.classList.remove('show');
+  if (forceMuted !== undefined) audioUnmuted = !forceMuted;
+  elPlayer.muted = !audioUnmuted;
+  if (elSoundBtn && audioUnmuted) hideSound();
+  streamOK = false;
+  clearStreamTimer();
+  streamTimer = setTimeout(onStreamFail, 8000);
+  function trySeal() {
+    elPlayer.removeEventListener('loadeddata', onStreamOk);
+    elPlayer.removeEventListener('playing', onStreamOk);
+    elPlayer.removeEventListener('error', onStreamFail);
+    if (hls) { try { hls.off(Hls.Events.ERROR, onStreamFail); } catch {} }
+    markStreamOk();
+  }
+  elPlayer.addEventListener('loadeddata', onStreamOk, { once: true });
+  elPlayer.addEventListener('playing', onStreamOk, { once: true });
+  elPlayer.addEventListener('error', onStreamFail, { once: true });
+  try {
+    if (nativeHlsSupported()) {
+      elPlayer.src = HLS_SRC;
+      elPlayer.load();
+    } else {
+      await loadHls();
+      if (hls) { try { hls.destroy(); } catch {} hls = null; }
+      hls = new Hls();
+      hls.on(Hls.Events.ERROR, onStreamFail);
+      hls.attachMedia(elPlayer);
+      hls.loadSource(HLS_SRC);
+    }
+    await elPlayer.play();
+    trySeal();
+  } catch (e) {
+    // play() rejection alone is not fatal; loadeddata/playing events or the 8s guard decide
+  }
 }
 
 function sampleData() {
@@ -134,44 +261,6 @@ function nativeHlsSupported() {
   return !!(elPlayer && elPlayer.canPlayType && elPlayer.canPlayType('application/vnd.apple.mpegurl'));
 }
 
-function showStreamError() {
-  if (elLiveError) elLiveError.classList.add('show');
-  if (elPlayBtn) elPlayBtn.classList.remove('hidden');
-  try { if (elPlayer) elPlayer.removeAttribute('src'); } catch {}
-  if (hls) { try { hls.destroy(); } catch {} hls = null; }
-}
-
-async function startStream() {
-  if (!elPlayer) return;
-  if (elLiveError) elLiveError.classList.remove('show');
-  try {
-    if (nativeHlsSupported()) {
-      elPlayer.src = HLS_SRC;
-    } else {
-      if (!hlsPromise) {
-        hlsPromise = new Promise((resolve, reject) => {
-          const sc = document.createElement('script');
-          sc.src = HLS_CDN;
-          sc.onload = resolve;
-          sc.onerror = reject;
-          document.head.appendChild(sc);
-        });
-      }
-      await hlsPromise;
-      if (hls) { try { hls.destroy(); } catch {} }
-      hls = new Hls();
-      hls.attachMedia(elPlayer);
-      hls.loadSource(HLS_SRC);
-      hls.on(Hls.Events.ERROR, showStreamError);
-    }
-    elPlayer.addEventListener('error', showStreamError, { once: true });
-    await elPlayer.play();
-    if (elPlayBtn) elPlayBtn.classList.add('hidden');
-  } catch (e) {
-    showStreamError();
-  }
-}
-
 function buildDetails(s) {
   const panel = el('div', 'c-expand');
   const lab = el('div', 'c-expand-label'); lab.textContent = 'סדר היום';
@@ -203,9 +292,9 @@ function buildDetails(s) {
     const b = el('button', 'c-watch-btn'); b.textContent = 'לצפייה בערוץ הכנסת';
     b.addEventListener('click', ev => {
       ev.stopPropagation();
+      startStream();
       const sec = document.getElementById('live-stream');
       if (sec) sec.scrollIntoView({ behavior: 'smooth' });
-      startStream();
     });
     panel.appendChild(b);
   }
@@ -215,6 +304,7 @@ function buildDetails(s) {
 function renderAll() {
   renderHeader();
   renderLive();
+  renderNowPlaying();
   renderCommittees();
   renderPlenum();
   renderVotes();
@@ -272,11 +362,15 @@ function renderCommittees() {
   const frag = document.createDocumentFragment();
   sessions.forEach(s => {
     const st = statusOf(s, now);
-    const row = el('div', 'c-row' + (st === 'past' ? ' c-past' : ''));
+    const row = el('div', 'c-row' + (st === 'past' || st === 'stale' ? ' c-past' : ''));
     const body = el('div', 'c-body');
     body.appendChild(el('div', 'c-name', esc(s.committee)));
     if (s.location) body.appendChild(el('div', 'c-loc', esc(s.location)));
-    body.appendChild(el('div', 'c-status' + (st === 'live' ? ' c-status--live' : ''), st === 'live' ? 'מתקיים עכשיו' : st === 'upcoming' ? 'בהמשך היום' : 'הסתיים'));
+    const statusText = st === 'live' ? 'מתקיים עכשיו'
+      : st === 'upcoming' ? 'בהמשך היום'
+      : st === 'stale' ? 'החל ב־' + isoHM(parse(s.start)) + ' · שעת סיום לא פורסמה'
+      : 'הסתיים';
+    body.appendChild(el('div', 'c-status' + (st === 'live' ? ' c-status--live' : st === 'stale' ? ' c-stale' : ''), statusText));
     row.appendChild(body);
     row.appendChild(el('time', 'c-time', `${isoHM(s.start)}${s.finish ? '–' + isoHM(s.finish) : ''}`));
     const chev = el('span', 'c-chevron', isExpanded(s) ? '−' : '+');
@@ -431,4 +525,48 @@ btnRefresh.addEventListener('click', async () => {
 loadData();
 setInterval(loadData, REFRESH_MS);
 
-if (elPlayBtn) elPlayBtn.addEventListener('click', ev => { ev.stopPropagation(); startStream(); });
+if (elPlayBtn) elPlayBtn.addEventListener('click', ev => { ev.stopPropagation(); audioUnmuted = true; startStream(false); });
+
+if (elSoundBtn) elSoundBtn.addEventListener('click', ev => {
+  ev.stopPropagation();
+  if (elIframe && !elIframe.classList.contains('hidden')) return;
+  audioUnmuted = true;
+  elPlayer.muted = false;
+  hideSound();
+  try { elPlayer.play().catch(() => {}); } catch {}
+});
+
+function setPreview(active) {
+  if (TAP_ONLY) return;
+  if (active === previewActive) return;
+  previewActive = active;
+  if (active) { previewStarted = true; startStream(true); showSound(); }
+  else if (!audioUnmuted) { try { elPlayer.pause(); } catch {} }
+}
+
+function setupPreview() {
+  if (TAP_ONLY) return;
+  const io = new IntersectionObserver((entries) => {
+    const any = entries.some(e => e.isIntersecting);
+    if (any) { if (!previewActive) setPreview(true); }
+    else if (!audioUnmuted) setPreview(false);
+  }, { rootMargin: '-150px', threshold: 0 });
+  if (elLiveStream) io.observe(elLiveStream);
+  if (elLive) io.observe(elLive);
+}
+setupPreview();
+
+if (elPipBtn) {
+  if (!document.pictureInPictureEnabled && (elPlayer && typeof elPlayer.webkitSetPresentationMode !== 'function')) {
+    elPipBtn.hidden = true;
+  } else {
+    elPipBtn.addEventListener('click', async ev => {
+      ev.stopPropagation();
+      try {
+        if (document.pictureInPictureElement) { await document.exitPictureInPicture(); }
+        else if (document.pictureInPictureEnabled) { await elPlayer.requestPictureInPicture(); }
+        else if (elPlayer && typeof elPlayer.webkitSetPresentationMode === 'function') { elPlayer.webkitSetPresentationMode('picture-in-picture'); }
+      } catch {}
+    });
+  }
+}
