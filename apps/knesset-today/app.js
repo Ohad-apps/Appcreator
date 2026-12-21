@@ -3,16 +3,18 @@ const REFRESH_MS = 5 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 12000;
 
 const elDate = document.getElementById('elDate');
-const elUpdated = document.getElementById('elUpdated');
+const elCommitteeDate = document.getElementById('elCommitteeDate');
+const elVoteTime = document.getElementById('elVoteTime');
 const elLive = document.getElementById('live');
-const elCommittees = document.getElementById('committees');
-const elPlenum = document.getElementById('plenum');
-const elVotes = document.getElementById('votes');
+const elCommittees = document.getElementById('committees-list');
+const elPlenum = document.getElementById('plenum-list');
+const elVotes = document.getElementById('votes-list');
 const elNotice = document.getElementById('notice');
 const btnRefresh = document.querySelector('.btn-refresh');
 
 let data = null;
 let liveLoaded = false;
+let navReady = false;
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -25,19 +27,22 @@ function el(tag, cls, html) {
   if (html !== undefined) e.innerHTML = html;
   return e;
 }
-function empty(msg) { return el('div', 'empty', esc(msg)); }
 function isoHM(iso) { return String(iso == null ? '' : iso).slice(11, 16); }
 function parse(iso) { return new Date(String(iso)); }
 function toILKey(d) {
   const off = 2 - d.getTimezoneOffset() / 60;
   return new Date(d.getTime() + off * 3600 * 1000).toISOString().slice(0, 10);
 }
-function heDate(d) {
-  try {
-    return d.toLocaleDateString('he-IL-u-ca-hebrew', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-  } catch {
-    return d.toLocaleDateString('he-IL', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+function ilDate(isoDate) {
+  if (!isoDate) isoDate = new Date().toISOString().slice(0, 10);
+  const p = String(isoDate).split('-');
+  if (p.length === 3) {
+    const d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
+    try {
+      return d.toLocaleDateString('he-IL', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }).replace(/, /, ' · ');
+    } catch { return p[2] + ' בדצמבר ' + p[0]; }
   }
+  return String(isoDate);
 }
 function statusOf(s, now) {
   const start = parse(s.start);
@@ -111,37 +116,46 @@ function renderAll() {
   renderCommittees();
   renderPlenum();
   renderVotes();
+  if (!navReady) { setupNav(); navReady = true; }
 }
 
 function renderHeader() {
-  const d = data && data.date ? parse(data.date + 'T00:00:00+02:00') : new Date();
-  elDate.textContent = heDate(d);
   const u = data ? data.updated_at : null;
-  elUpdated.textContent = u ? `עודכן ${isoHM(u)}` : 'עודכן --:--';
+  const hm = u ? isoHM(u) : '--:--';
+  elDate.innerHTML = esc(ilDate(data ? data.date : null)) + ' · עודכן <span dir="ltr" style="font-variant-numeric:tabular-nums">' + esc(hm) + '</span>';
+  if (data && data.date) {
+    const p = data.date.split('-');
+    elCommitteeDate.textContent = p[2] + '.' + p[1];
+  }
+  if (data && data.votes && data.votes.length) {
+    const latest = data.votes.slice().sort((a, b) => parse(b.at) - parse(a.at))[0];
+    const p = latest.at.split('T')[0].split('-');
+    elVoteTime.innerHTML = '<span dir="ltr" style="font-variant-numeric:tabular-nums">' + p[2] + '.' + p[1] + ' · ' + esc(isoHM(latest.at)) + '</span>';
+  }
 }
 
 function renderLive() {
   const now = new Date();
-  const todayKey = toILKey(now);
   const sessions = (data && data.committee_sessions) || [];
   const liveNow = sessions.filter(s => statusOf(s, now) === 'live');
   const upcomingToday = sessions
-    .filter(s => statusOf(s, now) === 'upcoming' && toILKey(parse(s.start)) === todayKey)
+    .filter(s => statusOf(s, now) === 'upcoming' && toILKey(parse(s.start)) === toILKey(now))
     .sort((a, b) => parse(a.start) - parse(b.start));
   elLive.innerHTML = '';
+  const label = el('div', 'now-label');
+  label.innerHTML = '<span class="now-dot" aria-hidden="true"></span><span class="now-text">עכשיו</span>';
+  elLive.appendChild(label);
   if (liveNow.length) {
     liveNow.forEach(s => {
-      const item = el('div', 'live-item');
-      item.innerHTML = `<div class="live-dot" aria-hidden="true"></div>
-        <div class="live-body"><div class="live-name">${esc(s.committee)}</div>
-        <div class="live-sub">${s.location ? esc(s.location) : ''}${s.finish ? ' · עד ' + isoHM(s.finish) : ''}</div></div>`;
-      elLive.appendChild(item);
+      elLive.appendChild(el('div', 'now-name', esc(s.committee)));
+      if (s.location) elLive.appendChild(el('div', 'now-loc', esc(s.location)));
     });
-  } else if (upcomingToday.length) {
-    const s = upcomingToday[0];
-    elLive.appendChild(el('div', 'live-upcoming', `הבא: ועדת <b>${esc(s.committee)}</b> ב-${isoHM(s.start)}${s.location ? ' ב' + esc(s.location) : ''}`));
   } else {
-    elLive.appendChild(empty('אין דיונים פעילים כרגע'));
+    elLive.appendChild(el('div', 'now-none', 'אין דיונים פעילים כרגע'));
+    if (upcomingToday.length) {
+      const s = upcomingToday[0];
+      elLive.appendChild(el('div', 'now-upcoming', 'הבא: <span dir="ltr" style="font-variant-numeric:tabular-nums">' + esc(isoHM(s.start)) + '</span> · ' + esc(s.committee) + (s.location ? ' · ' + esc(s.location) : '')));
+    }
   }
 }
 
@@ -149,79 +163,88 @@ function renderCommittees() {
   const now = new Date();
   const sessions = ((data && data.committee_sessions) || []).slice().sort((a, b) => parse(a.start) - parse(b.start));
   elCommittees.innerHTML = '';
-  if (!sessions.length) { elCommittees.appendChild(empty('אין דיוני ועדות מתוכננים היום.')); return; }
+  if (!sessions.length) { elCommittees.appendChild(el('div', 'pl-empty', 'אין דיוני ועדות מתוכננים היום.')); return; }
+  const frag = document.createDocumentFragment();
   sessions.forEach(s => {
     const st = statusOf(s, now);
-    const row = el('div', 'tl-row' + (st === 'past' ? ' dim' : ''));
-    row.appendChild(el('time', 'tl-time', `${isoHM(s.start)}${s.finish ? '–' + isoHM(s.finish) : '–המשך'}`));
-    const body = el('div', 'tl-body');
-    body.appendChild(el('div', 'tl-name', esc(s.committee)));
-    body.appendChild(el('div', 'tl-loc', esc(s.location || 'מיקום לא מעודכן')));
-    const chip = el('span', 'chip chip-' + st, st === 'live' ? 'מתקיים עכשיו' : st === 'upcoming' ? 'בהמשך היום' : 'הסתיים');
-    body.appendChild(chip);
+    const row = el('div', 'c-row' + (st === 'past' ? ' c-past' : ''));
+    const body = el('div', 'c-body');
+    body.appendChild(el('div', 'c-name', esc(s.committee)));
+    if (s.location) body.appendChild(el('div', 'c-loc', esc(s.location)));
+    body.appendChild(el('div', 'c-status' + (st === 'live' ? ' c-status--live' : ''), st === 'live' ? 'מתקיים עכשיו' : st === 'upcoming' ? 'בהמשך היום' : 'הסתיים'));
     row.appendChild(body);
-    elCommittees.appendChild(row);
+    row.appendChild(el('time', 'c-time', `${isoHM(s.start)}${s.finish ? '–' + isoHM(s.finish) : ''}`));
+    frag.appendChild(row);
   });
+  elCommittees.appendChild(frag);
 }
 
 function renderPlenum() {
   const now = new Date();
   const items = ((data && data.plenum) || []).slice().sort((a, b) => parse(a.start) - parse(b.start));
   elPlenum.innerHTML = '';
-  if (!items.length) { elPlenum.appendChild(empty('אין ישיבות מליאה מתוכננות.')); return; }
+  if (!items.length) { elPlenum.appendChild(el('div', 'pl-empty', 'אין ישיבת מליאה מתוזמנת')); return; }
+  const frag = document.createDocumentFragment();
   items.forEach(p => {
-    const st = statusOf(p, now);
-    const row = el('div', 'pl-item' + (st === 'past' ? ' dim' : ''));
-    row.appendChild(el('div', 'pl-time', `${isoHM(p.start)}${p.finish ? '–' + isoHM(p.finish) : ''}`));
-    const body = el('div', 'pl-body');
-    body.appendChild(el('div', 'pl-name', esc(p.name || 'ישיבת מליאה')));
-    const list = el('ul', 'pl-items');
+    const row = el('div', 'c-row');
+    const body = el('div', 'c-body');
+    body.appendChild(el('div', 'c-name', esc(p.name || 'ישיבת מליאה')));
+    const list = el('ul', 'p-list');
     (p.items || []).forEach(it => {
       const li = el('li');
-      li.textContent = `${esc(it.name || '')} – ${esc(it.type || '')}`;
+      li.textContent = (it.name ? esc(it.name) : '') + (it.type ? ' – ' + esc(it.type) : '');
       list.appendChild(li);
     });
     body.appendChild(list);
     row.appendChild(body);
-    elPlenum.appendChild(row);
+    row.appendChild(el('time', 'c-time', isoHM(p.start) + (p.finish ? '–' + isoHM(p.finish) : '')));
+    frag.appendChild(row);
   });
+  elPlenum.appendChild(frag);
 }
 
-function renderVotes() {
-  const votes = (data && data.votes) || [];
-  const ordered = votes.slice().sort((a, b) => parse(b.at) - parse(a.at));
-  elVotes.innerHTML = '';
-  if (!ordered.length) { elVotes.appendChild(empty('אין הצבעות אחרונות.')); return; }
-  ordered.forEach((v, i) => elVotes.appendChild(voteCard(v, i)));
+function voteCountsText(c) {
+  const parts = [];
+  if (c.בעד != null) parts.push('בעד ' + c.בעד);
+  if (c.נגד != null) parts.push('נגד ' + c.נגד);
+  if (c.נמנע != null) parts.push('נמנע ' + c.נמנע);
+  return parts.join(' · ');
 }
 
-function voteCard(v, i) {
+function voteCard(v, i, big) {
   const c = v.counts || {};
   const yes = Number(c.בעד || 0), no = Number(c.נגד || 0), abs = Number(c.נמנע || 0);
   const total = yes + no + abs;
   const r = n => total ? Math.round(n / total * 100) : 0;
   const py = r(yes), pn = r(no), pa = 100 - py - pn;
-  const card = el('div', 'vote-card');
-  card.innerHTML = `
-    <div class="vote-head">
-      <div class="vote-title">${esc(v.title)}</div>
-      <div class="vote-time">${isoHM(v.at)}</div>
-    </div>
-    <div class="vote-bar" aria-label="תוצאות: בעד ${yes}, נגד ${no}, נמנע ${abs}">
-      <div class="seg seg-yes" style="width:${py}%"></div>
-      <div class="seg seg-no" style="width:${pn}%"></div>
-      <div class="seg seg-abs" style="width:${pa}%"></div>
-    </div>
-    <div class="vote-counts">
-      <span class="cg"><span class="dot c-yes" aria-hidden="true"></span>בעד ${yes}</span>
-      <span class="cg"><span class="dot c-no" aria-hidden="true"></span>נגד ${no}</span>
-      ${abs ? `<span class="cg"><span class="dot c-abs" aria-hidden="true"></span>נמנע ${abs}</span>` : ''}
-    </div>
-    <button class="vote-expand" type="button" aria-expanded="false" aria-controls="voters-${i}">הצגת מצביעים</button>
-    <div class="vote-voters" id="voters-${i}"></div>
-  `;
-  const btn = card.querySelector('.vote-expand');
-  const panel = card.querySelector('.vote-voters');
+  const card = el('div', big ? 'vote-main' : 'vote-row');
+  if (big) {
+    card.innerHTML =
+      '<h1 class="vote-title">' + esc(v.title) + '</h1>' +
+      '<div class="vote-bar" aria-label="תוצאות: בעד ' + esc(yes) + ', נגד ' + esc(no) + ', נמנע ' + esc(abs) + '">' +
+      '<div class="seg seg-yes" style="width:' + py + '%"></div>' +
+      '<div class="seg seg-no" style="width:' + pn + '%"></div>' +
+      '<div class="seg seg-abs" style="width:' + pa + '%"></div>' +
+      '</div>' +
+      '<div class="vote-counts">' +
+      '<div class="count"><span class="count-label count-label--yes">בעד</span><span class="count-num count-num--yes">' + yes + '</span></div>' +
+      '<div class="count"><span class="count-label count-label--no">נגד</span><span class="count-num count-num--no">' + no + '</span></div>' +
+      '</div>';
+  } else {
+    card.innerHTML =
+      '<div class="vote-row-body">' +
+      '<div class="vote-row-title">' + esc(v.title) + '</div>' +
+      '<div class="vote-row-counts">' + esc(voteCountsText(c)) + '</div>' +
+      '</div>' +
+      '<time class="vote-row-time" dir="ltr" style="font-variant-numeric:tabular-nums">' + esc(isoHM(v.at)) + '</time>';
+  }
+  const foot = el('div', 'vote-foot');
+  const btn = el('button', 'vote-expand', 'הצגת מצביעים');
+  const panel = el('div', 'vote-voters');
+  foot.appendChild(btn);
+  foot.appendChild(panel);
+  card.appendChild(foot);
+
   function openPanel() {
     if (panel.classList.contains('open')) return;
     const groups = { בעד: [], נגד: [], נמנע: [] };
@@ -230,7 +253,7 @@ function voteCard(v, i) {
       .filter(([, names]) => names.length)
       .map(([label, names]) => {
         const kind = label === 'בעד' ? 'vg-yes' : label === 'נגד' ? 'vg-no' : 'vg-abs';
-        return `<div class="vg"><div class="vgl ${kind}">${label}</div><div class="vgn">${names.join('، ')}</div></div>`;
+        return '<div class="vg"><div class="vgl ' + kind + '">' + esc(label) + '</div><div class="vgn">' + names.join(', ') + '</div></div>';
       }).join('');
     panel.classList.add('open');
     btn.setAttribute('aria-expanded', 'true');
@@ -247,6 +270,44 @@ function voteCard(v, i) {
     panel.classList.contains('open') ? closePanel() : openPanel();
   });
   return card;
+}
+
+function renderVotes() {
+  const votes = (data && data.votes) || [];
+  const ordered = votes.slice().sort((a, b) => parse(b.at) - parse(a.at));
+  elVotes.innerHTML = '';
+  if (!ordered.length) { elVotes.appendChild(el('div', 'pl-empty', 'אין הצבעות אחרונות.')); return; }
+  elVotes.appendChild(voteCard(ordered[0], 0, true));
+  ordered.slice(1).forEach((v, i) => elVotes.appendChild(voteCard(v, i + 1, false)));
+}
+
+function setNavActive(hash) {
+  document.querySelectorAll('.nav-item').forEach(a => {
+    a.classList.toggle('active', a.hash === hash);
+  });
+}
+function updateNav() {
+  const y = window.scrollY || 0;
+  const com = document.getElementById('committees');
+  const votes = document.getElementById('votes');
+  let hash = '#top';
+  if (votes && y + 120 >= votes.offsetTop) hash = '#votes';
+  else if (com && y + 120 >= com.offsetTop) hash = '#committees';
+  setNavActive(hash);
+}
+function setupNav() {
+  updateNav();
+  window.addEventListener('scroll', updateNav, { passive: true });
+  document.querySelectorAll('.nav-item').forEach(a => {
+    a.addEventListener('click', ev => {
+      ev.preventDefault();
+      const id = a.hash.slice(1);
+      if (!id) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      const target = document.getElementById(id);
+      if (target) target.scrollIntoView({ behavior: 'smooth' });
+      else window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
 }
 
 btnRefresh.addEventListener('click', async () => {
