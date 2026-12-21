@@ -75,8 +75,7 @@ jobs:
           set -o pipefail
           main() {
             set -euo pipefail
-            PRIMARY_MODEL="moonshotai/kimi-k3.1-pro"
-            FALLBACK_MODEL="nvidia/nemotron-3.5-super-vl-120b-a12b"
+            PRIMARY_MODEL="moonshotai/kimi-k3.1-pro"  # Kimi only, no fallback (Ohad 2026-12-21)
             API="https://integrate.api.nvidia.com/v1"
             [ -n "${NVIDIA_API_KEY:-}" ] || { echo "NVIDIA_API_KEY secret missing"; return 1; }
             echo "NVIDIA_API_KEY length: ${#NVIDIA_API_KEY}"
@@ -89,9 +88,8 @@ jobs:
             }
             MODEL="$PRIMARY_MODEL"
             if [ "$(probe "$PRIMARY_MODEL")" != "200" ]; then
-              echo "Primary unavailable, probing fallback/critic $FALLBACK_MODEL"
-              [ "$(probe "$FALLBACK_MODEL")" = "200" ] || { echo "Both models unavailable"; return 1; }
-              MODEL="$FALLBACK_MODEL"
+              echo "Kimi probe failed - stopping, no fallback model"
+              return 1
             fi
             echo "Using model: $MODEL"
             cp opencode.json /tmp/opencode.json.orig
@@ -137,11 +135,6 @@ jobs:
             }
             set_model "$MODEL"
             run_oc /tmp/prompt.txt || true
-            if [ -z "$(git status --porcelain apps/)" ] && [ "$MODEL" = "$PRIMARY_MODEL" ] \
-               && [ "$(probe "$FALLBACK_MODEL")" = "200" ]; then
-              echo "No changes from primary; retrying with fallback"
-              MODEL="$FALLBACK_MODEL"; set_model "$MODEL"; run_oc /tmp/prompt.txt || true
-            fi
             [ -n "$(git status --porcelain apps/)" ] || { echo "OpenCode made no changes in apps/"; return 1; }
             SLUG=$(git status --porcelain -z apps/ | tr '\0' '\n' | sed -E 's#^...apps/([^/]+)/.*#\1#' | grep -v '^registry.json$' | sort -u | head -1)
             [ -n "$SLUG" ] && [ "$SLUG" != "registry.json" ] || { echo "Could not detect app slug"; return 1; }
