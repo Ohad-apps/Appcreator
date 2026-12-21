@@ -6,42 +6,62 @@
 <meta name="description" content="לוח זמנים, ועדות והצבעות מהכנסת">
 <title>מה קורה בכנסת – ועדות, מליאה והצבעות היום</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<header class="header">
-  <div class="title-row">
-    <div class="app-title">🏛️ מה קורה בכנסת</div>
-    <div class="meta"><span id="elDate"></span> <span class="sep">·</span> <span id="elUpdated">עודכן --:--</span></div>
+<div class="page" id="top">
+  <div class="top-row">
+    <span class="red-square" aria-hidden="true"></span>
+    <button class="btn-refresh" type="button" aria-label="רענון נתונים מהאתר של הכנסת">רענון</button>
+    <span class="top-label">הכנסת · ירושלים</span>
   </div>
-  <button class="btn-refresh" type="button" aria-label="רענון נתונים מהאתר של הכנסת" title="רענון">↻</button>
-</header>
 
-<div id="notice" class="notice">לא נטען נתונים חיים מאתר הכנסת — מוצגת לדוגמה</div>
+  <div class="masthead">
+    <div class="knesset-label" dir="ltr">THE KNESSET</div>
+    <h1><span>מה קורה</span><span>בכנסת</span></h1>
+  </div>
+  <div class="date-line" id="elDate"></div>
 
-<main class="wrap">
-  <section class="card live">
-    <h2>עכשיו בכנסת</h2>
-    <div id="live" class="live-strip"><div class="empty">טוען נתונים…</div></div>
+  <div id="notice" class="notice">לא נטען נתונים חיים מאתר הכנסת — מוצגת לדוגמה</div>
+
+  <section class="section now" id="live"></section>
+
+  <section class="section" id="committees">
+    <div class="section-head">
+      <h2 class="section-title">ועדות היום</h2>
+      <span class="section-date" id="elCommitteeDate"></span>
+    </div>
+    <div id="committees-list"></div>
   </section>
 
-  <section class="card">
-    <h2>ועדות היום</h2>
-    <div id="committees" class="timeline"><div class="empty">טוען נתונים…</div></div>
+  <section class="section" id="plenum">
+    <div class="section-head"><h2 class="section-title">מליאה</h2></div>
+    <div id="plenum-list"></div>
   </section>
 
-  <section class="card">
-    <h2>מליאה</h2>
-    <div id="plenum"><div class="empty">טוען נתונים…</div></div>
+  <section class="section" id="votes">
+    <div class="section-head">
+      <h2 class="section-title">הצבעה אחרונה</h2>
+      <span class="section-date" id="elVoteTime"></span>
+    </div>
+    <div id="votes-list"></div>
   </section>
 
-  <section class="card">
-    <h2>הצבעות אחרונות</h2>
-    <div id="votes"><div class="empty">טוען נתונים…</div></div>
-  </section>
-</main>
+  <footer class="attrib">
+    <div class="attrib-row">
+      <span class="attrib-source">המקור: אתר הכנסת</span>
+      <span class="attrib-site" dir="ltr">KNESSET.GOV.IL</span>
+    </div>
+  </footer>
+</div>
 
-<footer class="attrib">מקור: אתר הכנסת (OData)</footer>
+<nav class="bottom-nav">
+  <a class="nav-item" href="#top">ראשי</a>
+  <a class="nav-item" href="#committees">ועדות</a>
+  <a class="nav-item" href="#votes">הצבעות</a>
+</nav>
 
 <script type="module" src="./app.js"></script>
 </body>
