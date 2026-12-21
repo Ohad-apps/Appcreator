@@ -36,6 +36,22 @@ Compact reference OpenCode reads before building. Prefer these; never invent end
 | Nominatim (OSM) | `https://nominatim.openstreetmap.org` `/search` `/reverse` `/lookup` | Max 1 req/sec, identifying User-Agent/Referer, OSM attribution, cache. NO autocomplete/heavy polling (periodic max 4/min) |
 | Overpass (OSM) | `https://overpass-api.de/api/interpreter` | Overpass QL; light non-commercial use (~10k queries/day fair use) |
 
+## Public cameras / webcams (verified live 2026-12-21)
+Official traffic-camera catalogs, keyless, browser-callable. Images are
+still frames refreshed in place: cache-bust with `?t=Date.now()` and refresh
+no faster than every 10-30s. Some cameras are offline/stale - filter and
+handle image onerror. Attribute the agency in the UI.
+
+| API | Endpoint | Limits / caveats |
+|---|---|---|
+| TfL JamCams (London, ~889 cams) | `GET https://api.tfl.gov.uk/Place/Type/JamCam` | CORS `*`, anonymous rate-limited (~50/min; free app key raises it). Each item: `commonName`, `lat`, `lon`, `additionalProperties[]` with keys `available`, `imageUrl` (jpg on `jamcams.tfl.gov.uk`), `videoUrl` (short mp4 clip), `view`. Attribution: "Powered by TfL Open Data" |
+| Caltrans CCTV (California, ~3,400 cams) | `GET https://cwwp2.dot.ca.gov/data/d{N}/cctv/cctvStatusD{NN}.json` for districts 1-12 (e.g. `d7`/`D07` = Los Angeles) | CORS `*`. Big files (~2MB/district): fetch ONE district, cache it. `data[].cctv`: `location{locationName,nearbyPlace,latitude,longitude,route,direction}`, `inService`, `imageData.static.currentImageURL` (jpg, ~2min refresh), `imageData.streamingVideoURL` (HLS m3u8 on many cams, needs hls.js) |
+| DriveBC (British Columbia, ~1,073 cams) | `GET https://www.drivebc.ca/api/webcams/` | List items: `id`, `name`, `caption`, `links.imageDisplay` (relative `/images/<id>.jpg?t=...`, prefix `https://www.drivebc.ca`), `marked_stale`/`marked_delayed` flags to filter. Credit DriveBC.ca |
+
+Windy Webcams (worldwide scenic cams) needs a free API key -> server-side
+only, never in frontend code. There is no keyless worldwide scenic-webcam
+API; the three catalogs above are the reliable keyless option.
+
 ## Finance, FX & crypto
 | API | Endpoint | Limits / caveats |
 |---|---|---|
