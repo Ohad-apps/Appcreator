@@ -12,23 +12,27 @@
 </head>
 <body>
 <div class="page" id="top">
-  <div class="top-row">
+  <div class="top-row home-only">
     <span class="red-square" aria-hidden="true"></span>
     <button class="btn-refresh" type="button" aria-label="רענון נתונים מהאתר של הכנסת">רענון</button>
     <span class="top-label">הכנסת · ירושלים</span>
   </div>
 
-  <div class="masthead">
+  <div class="masthead home-only">
     <div class="knesset-label" dir="ltr">THE KNESSET</div>
     <h1><span>מה קורה</span><span>בכנסת</span></h1>
   </div>
-  <div class="date-line" id="elDate"></div>
+  <div class="date-line home-only" id="elDate"></div>
 
   <div id="notice" class="notice">לא נטען נתונים חיים מאתר הכנסת — מוצגת לדוגמה</div>
 
-  <section class="section now" id="live"></section>
+  <section class="section now home-only" id="live"></section>
 
-  <section class="section live-stream" id="live-stream">
+  <section class="section home-only" id="plenum-entry">
+    <div id="plenum-entry-content"></div>
+  </section>
+
+  <section class="section live-stream home-only" id="live-stream">
     <div class="live-head">
       <span class="live-dot" aria-hidden="true"></span>
       <span id="elNowPlaying" class="live-label">מה משודר עכשיו</span>
@@ -56,12 +60,12 @@
     <div id="committees-list"></div>
   </section>
 
-  <section class="section" id="plenum">
+  <section class="section home-only" id="plenum">
     <div class="section-head"><h2 class="section-title">מליאה</h2></div>
     <div id="plenum-list"></div>
   </section>
 
-  <section class="section" id="votes">
+  <section class="section home-only" id="votes">
     <div class="section-head">
       <h2 class="section-title">הצבעה אחרונה</h2>
       <span class="section-date" id="elVoteTime"></span>
@@ -69,7 +73,15 @@
     <div id="votes-list"></div>
   </section>
 
-  <footer class="attrib">
+  <section class="page-view" id="plenum-page">
+    <div class="plenum-head">
+      <button class="plenum-back" id="plenum-back" type="button">חזרה</button>
+      <h1 class="plenum-masthead">מליאת הכנסת</h1>
+    </div>
+    <div id="plenum-content"></div>
+  </section>
+
+  <footer class="attrib home-only">
     <div class="attrib-row">
       <span class="attrib-source">המקור: אתר הכנסת</span>
       <span class="attrib-site" dir="ltr">KNESSET.GOV.IL</span>
@@ -80,6 +92,7 @@
 <nav class="bottom-nav">
   <a class="nav-item" href="#top">ראשי</a>
   <a class="nav-item" href="#committees">ועדות</a>
+  <a class="nav-item" href="#plenum">מליאה</a>
   <a class="nav-item" href="#votes">הצבעות</a>
 </nav>
 
