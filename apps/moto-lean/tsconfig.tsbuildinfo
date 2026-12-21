@@ -1,1 +1,0 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/components/Controls.tsx","./src/components/GameOver.tsx","./src/components/HUD.tsx","./src/components/MuteButton.tsx","./src/components/RotatePrompt.tsx","./src/components/StartScreen.tsx","./src/game/GameCanvas.tsx","./src/game/audio.ts","./src/game/physics.ts","./src/game/terrain.ts","./vite.config.ts"],"version":"5.6.3"}
