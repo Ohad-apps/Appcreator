@@ -46,15 +46,24 @@ def check_page(page, url, name, shot, report):
         interactive = page.evaluate(
             "() => document.querySelectorAll('button,a,input,select,textarea,[role=button]').length")
         report.setdefault("interactive", {})[name] = interactive
+        # START the app before screenshotting: click a start/play-like control
+        # (visible only), else tap canvas center. A menu screenshot proves nothing.
+        page.evaluate("""() => {
+          const els = [...document.querySelectorAll('button,[role=button]')]
+            .filter(e => e.offsetParent !== null);
+          const start = els.find(e => /התחל|שחק|start|play/i.test(e.textContent || ''));
+          const safe = start || els.find(e => !/מחק|delete|remove|איפוס|reset|השתק|mute/i.test(e.textContent || ''));
+          if (safe) { safe.click(); return; }
+          const c = document.querySelector('canvas');
+          if (c) { const r = c.getBoundingClientRect();
+            c.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,
+              clientX: r.left + r.width/2, clientY: r.top + r.height/2})); }
+        }""")
+        page.wait_for_timeout(2200)
         if shot:
             page.screenshot(path=str(shot))
-        # safe click: first button/tab/toggle that is not destructive-looking
-        page.evaluate("""() => {
-          const els = [...document.querySelectorAll('button,[role=tab],[role=switch]')];
-          const safe = els.find(e => !/מחק|delete|remove|איפוס|reset/i.test(e.textContent || ''));
-          if (safe) safe.click();
-        }""")
-        page.wait_for_timeout(400)
+            err = content_check(shot, name)
+            if err: errors.append(err)
     except Exception as e:
         errors.append(f"{name}: {e}")
     errors += [f"{name} pageerror: {e}" for e in page_errors]
@@ -64,6 +73,22 @@ def check_page(page, url, name, shot, report):
     report.setdefault("warnings", []).extend(warnings)
     return errors
 
+def content_check(shot, name):
+    """Fail near-blank screenshots (sky/black strip only) without the critic."""
+    try:
+        from PIL import Image
+        im = Image.open(shot).convert("L").resize((96, 96))
+        px = list(im.getdata()); mean = sum(px) / len(px)
+        var = sum((v - mean) ** 2 for v in px) / len(px)
+        # rows with real content: a letterboxed strip leaves most rows flat
+        rows = [px[r*96:(r+1)*96] for r in range(96)]
+        flat = sum(1 for row in rows if max(row) - min(row) < 12)
+        if var < 120 or flat > 70:
+            return f"{name}: screenshot looks blank/letterboxed (var={var:.0f} flat_rows={flat}/96)"
+    except Exception as e:
+        print(f"content_check skipped: {e}")
+    return None
+
 def critic(shots, prompt):
     key = os.environ.get("NVIDIA_API_KEY", "")
     if not key:
@@ -71,7 +96,10 @@ def critic(shots, prompt):
     content = [{"type": "text", "text":
         "You are a strict visual QA critic. Issue prompt: " + (prompt or "(none)") +
         "\nEvaluate visual polish, layout, contrast, RTL/LTR correctness, clipping, "
-        "and fidelity to the prompt. Reply ONLY JSON: "
+        "and fidelity to the prompt. Screenshots are taken AFTER starting the app. "
+        "If a screenshot shows only sky/black/empty scene, a letterboxed strip, "
+        "clipped controls, or the main subject missing/off-screen, score <= 3. "
+        "Reply ONLY JSON: "
         '{"score":1-10,"summary":"...","defects":["..."]}'}]
     for s in shots:
         if Path(s).exists():
