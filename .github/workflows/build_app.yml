@@ -14,6 +14,10 @@ on:
         required: false
         type: string
 
+concurrency:
+  group: appcreator-build
+  cancel-in-progress: false
+
 permissions:
   contents: write
   pull-requests: write
@@ -51,7 +55,7 @@ jobs:
           key: appcreator-tools-${{ runner.os }}-v1
       - name: Install Playwright and OpenCode
         run: |
-          pip install playwright
+          pip install playwright pillow
           playwright install chromium
           playwright install-deps chromium
           curl -fsSL https://opencode.ai/install | bash
@@ -137,7 +141,7 @@ jobs:
               MODEL="$FALLBACK_MODEL"; set_model "$MODEL"; run_oc /tmp/prompt.txt || true
             fi
             [ -n "$(git status --porcelain apps/)" ] || { echo "OpenCode made no changes in apps/"; return 1; }
-            SLUG=$(git status --porcelain apps/ | sed -E 's#^...apps/([^/]+)/.*#\1#' | sort -u | head -1)
+            SLUG=$(git status --porcelain -z apps/ | tr '\0' '\n' | sed -E 's#^...apps/([^/]+)/.*#\1#' | grep -v '^registry.json$' | sort -u | head -1)
             [ -n "$SLUG" ] && [ "$SLUG" != "registry.json" ] || { echo "Could not detect app slug"; return 1; }
             echo "App slug: $SLUG"
             round=0
