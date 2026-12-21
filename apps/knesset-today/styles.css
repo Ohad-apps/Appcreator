@@ -58,7 +58,10 @@ body {
 .section-title { font-family: 'Frank Ruhl Libre', serif; font-weight: 700; font-size: 24px; color: var(--ink); }
 .section-date { font: 13px 'Heebo', sans-serif; color: var(--muted); }
 
-.c-row, .vote-row { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; padding: 16px 0; border-bottom: 1px var(--hairline); min-width: 0; }
+.c-row, .vote-row { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; padding: 16px 0; border-bottom: 1px var(--hairline); min-width: 0; cursor: pointer; }
+.c-row:last-child, .vote-row:last-child { border-bottom: none; }
+.c-chevron { font-family: 'Heebo', sans-serif; font-size: 17px; color: var(--muted); flex-shrink: 0; }
+.now-tappable { cursor: pointer; }
 .c-row:last-child, .vote-row:last-child { border-bottom: none; }
 .c-time { font: 15px 'Heebo', sans-serif; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; }
 .c-body { text-align: right; min-width: 0; }
@@ -111,6 +114,29 @@ body {
 .vg-no { color: var(--red); }
 .vg-abs { color: var(--muted); }
 .vote-voters .vgn { font: 14px 'Heebo', sans-serif; color: var(--ink); overflow-wrap: anywhere; }
+
+.live-stream { padding: 18px 0 16px; border-bottom: 1px var(--hairline); }
+.live-head { display: flex; align-items: center; font-family: 'Frank Ruhl Libre', serif; font-weight: 700; font-size: 20px; color: var(--ink); margin: 0 0 10px; }
+.live-dot { width: 9px; height: 9px; background: var(--red); border-radius: 50%; flex-shrink: 0; margin-inline-end: 5px; }
+.player-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--ink); border-radius: 0; background: var(--paper); }
+.player-wrap video { width: 100%; height: 100%; display: block; border-radius: 0; }
+.live-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--ink); color: var(--paper); border: none; cursor: pointer; padding: 0; margin: 0; font-family: 'Heebo', sans-serif; font-size: 17px; font-weight: 700; direction: ltr; }
+.live-play-icon { width: 32px; height: 32px; fill: var(--paper); flex-shrink: 0; }
+.live-play.hidden { display: none !important; }
+.live-error { display: none; font: 12px 'Heebo', sans-serif; color: var(--red); margin: 8px 0 0; text-align: right; }
+.live-error.show { display: block; }
+.live-caption { font: 12px 'Heebo', sans-serif; color: var(--muted); margin: 6px 0 0; text-align: right; }
+
+.c-expand { padding: 10px 0 14px; border-top: 1px var(--hairline); border-bottom: 1px var(--hairline); }
+.c-expand-label { font-family: 'Heebo', sans-serif; font-weight: 500; font-size: 15px; color: var(--ink); margin: 0 0 6px; text-align: right; }
+.c-expand-item { font: 14px 'Heebo', sans-serif; color: var(--ink); border-bottom: 1px var(--hairline); padding: 7px 0; text-align: right; overflow-wrap: anywhere; }
+.c-expand-item:last-child { border-bottom: none; }
+.c-expand-empty { font: 14px 'Heebo', sans-serif; color: var(--muted); margin: 0 0 8px; text-align: right; }
+.c-expand-line { font: 13px 'Heebo', sans-serif; color: var(--muted); margin: 4px 0 0; text-align: right; overflow-wrap: anywhere; }
+.c-watch-link { font-family: 'Heebo', sans-serif; font-size: 15px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; display: inline-block; margin-top: 8px; }
+.c-watch-link:hover { color: var(--red); }
+.c-watch-btn { font-family: 'Heebo', sans-serif; font-size: 15px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; background: transparent; border: none; padding: 0; margin: 8px 0 0; cursor: pointer; text-align: right; overflow-wrap: anywhere; }
+.c-watch-btn:hover { color: var(--red); }
 
 .attrib { border-top: 1px var(--hairline); padding: 18px 0 6px; }
 .attrib-row { display: flex; align-items: center; justify-content: space-between; }
