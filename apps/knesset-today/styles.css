@@ -171,3 +171,45 @@ body {
 }
 .archive-link:hover { color: var(--red); }
 .c-stale { color: var(--muted); }
+
+/* Plenum entry row (home, directly under NOW) */
+.pe-row { display: flex; align-items: baseline; justify-content: space-between; padding: 16px 0; border-bottom: 1px var(--hairline); cursor: pointer; min-width: 0; }
+.pe-row:last-child { border-bottom: none; }
+.pe-body { text-align: right; min-width: 0; }
+.pe-head { display: flex; align-items: center; }
+.pe-dot { width: 9px; height: 9px; background: var(--red); border-radius: 50%; flex-shrink: 0; margin-inline-end: 6px; }
+.pe-title { font-family: 'Frank Ruhl Libre', serif; font-weight: 900; font-size: 30px; color: var(--ink); overflow-wrap: anywhere; }
+.pe-time { font: 14px 'Heebo', sans-serif; color: var(--muted); margin-top: 4px; }
+.pe-teaser { font: 14px 'Heebo', sans-serif; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+.pe-plain { font: 15px 'Heebo', sans-serif; color: var(--muted); text-align: right; }
+
+.c-meta { font: 13px 'Heebo', sans-serif; color: var(--muted); overflow-wrap: anywhere; }
+.c-past .c-meta { color: var(--muted); }
+
+/* Plenum page (hash route #plenum/<id>) */
+body.plenum-open .home-only { display: none !important; }
+.page-view { display: none; padding-bottom: 24px; }
+body.plenum-open #plenum-page { display: block; }
+.plenum-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 0 10px; border-bottom: 1px var(--hairline); }
+.plenum-back { font-family: 'Heebo', sans-serif; font-size: 15px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; background: transparent; border: none; padding: 0; margin: 0; cursor: pointer; }
+.plenum-back:hover { color: var(--red); }
+.plenum-masthead { font-family: 'Frank Ruhl Libre', serif; font-weight: 900; font-size: 28px; color: var(--ink); text-align: right; margin: 0; overflow-wrap: anywhere; }
+.plenum-meta { font: 14px 'Heebo', sans-serif; color: var(--muted); text-align: right; margin: 6px 0 2px; overflow-wrap: anywhere; }
+.plenum-status { display: flex; align-items: center; font-family: 'Frank Ruhl Libre', serif; font-weight: 700; font-size: 17px; color: var(--ink); margin: 8px 0 0; overflow-wrap: anywhere; }
+.plenum-status .plenum-dot { width: 9px; height: 9px; background: var(--red); border-radius: 50%; flex-shrink: 0; margin-inline-end: 6px; }
+.plenum-status--live { color: var(--red); }
+.plenum-sub { font-family: 'Frank Ruhl Libre', serif; font-weight: 700; font-size: 22px; color: var(--ink); margin: 24px 0 10px; text-align: right; }
+.plenum-agenda { border-top: 1px var(--hairline); }
+.plenum-item { display: flex; align-items: baseline; direction: ltr; padding: 12px 0; border-bottom: 1px var(--hairline); }
+.plenum-item:last-child { border-bottom: none; }
+.plenum-num { font-family: 'Frank Ruhl Libre', serif; font-weight: 500; font-size: 20px; color: var(--ink); flex-shrink: 0; margin-inline-end: 8px; }
+.plenum-text { font-family: 'Frank Ruhl Libre', serif; font-weight: 500; font-size: 20px; color: var(--ink); overflow-wrap: anywhere; line-height: 1.4; }
+.plenum-type { font: 12px 'Heebo', sans-serif; color: var(--muted); overflow-wrap: anywhere; }
+.plenum-empty { font: 15px 'Heebo', sans-serif; color: var(--muted); text-align: right; padding: 22px 0; }
+.plenum-votes { border-top: 1px var(--hairline); margin-top: 6px; }
+.sv-row { padding: 12px 0; border-bottom: 1px var(--hairline); }
+.sv-row:last-child { border-bottom: none; }
+.sv-title { font-family: 'Frank Ruhl Libre', serif; font-weight: 700; font-size: 19px; color: var(--ink); overflow-wrap: anywhere; }
+.sv-time { font: 13px 'Heebo', sans-serif; color: var(--muted); margin-top: 4px; }
+.sv-bar { height: 22px; margin: 8px 0 6px; display: flex; }
+.sv-counts { font: 13px 'Heebo', sans-serif; color: var(--muted); }

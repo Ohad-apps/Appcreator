@@ -8,6 +8,7 @@ const elVoteTime = document.getElementById('elVoteTime');
 const elLive = document.getElementById('live');
 const elCommittees = document.getElementById('committees-list');
 const elPlenum = document.getElementById('plenum-list');
+const elPlenumEntry = document.getElementById('plenum-entry-content');
 const elVotes = document.getElementById('votes-list');
 const elNotice = document.getElementById('notice');
 const btnRefresh = document.querySelector('.btn-refresh');
@@ -40,6 +41,8 @@ const TAP_ONLY = matchMedia('(prefers-reduced-motion: reduce)').matches || (!!na
 let data = null;
 let liveLoaded = false;
 let navReady = false;
+let plenumOpenId = null;
+let plStreamStarted = false;
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -90,6 +93,31 @@ function plenumOngoing(p, now) {
   const start = parse(p.start);
   const finish = p.finish ? parse(p.finish) : null;
   return start <= now && (!finish || now < finish);
+}
+function streamKey(s) { return String(s.start || '') + '|' + String(s.committee || ''); }
+function isExpanded(s) { return expanded.get(streamKey(s)) === true; }
+function toggleExpand(s) {
+  const k = streamKey(s);
+  expanded.set(k, !isExpanded(s));
+  renderAll();
+}
+
+// Plenum: live if start<=now and (finish null and age<12h, or now<future finish).
+// Future if start>now. Past otherwise. Handles missing id/votes gracefully.
+function plenumStatus(p, now) {
+  const start = parse(p.start);
+  if (!start || isNaN(start.getTime())) return 'past';
+  const finish = p.finish ? parse(p.finish) : null;
+  if (start > now) return 'upcoming';
+  if (finish) return now < finish ? 'live' : 'past';
+  return now - start < 12 * 60 * 60 * 1000 ? 'live' : 'past';
+}
+function plenumItems() {
+  return ((data && data.plenum) || []).map((p, i) => ({ id: p.id || 'pl-' + i, ...p }));
+}
+function findPlenum(id) { return plenumItems().find(p => p.id === id); }
+function findVote(title, at) {
+  return (data && data.votes || []).find(v => String(v.title) === String(title) && String(v.at) === String(at));
 }
 
 function renderNowPlaying() {
@@ -198,63 +226,114 @@ async function startStream(forceMuted) {
   }
 }
 
-function sampleData() {
-  const now = new Date();
-  const ymd = toILKey(now);
-  const pad = n => String(n).padStart(2, '0');
-  const t = (h, m) => `${ymd}T${pad(h)}:${pad(m)}:00+02:00`;
-  return {
-    updated_at: now.toISOString(),
-    date: ymd,
-    committee_sessions: [
-      { committee: 'הוועדה המסדרת', start: t(9, 30), finish: null, location: 'אולם ועדת הכנסת (קומה 3, אגף הוועדות)', status: 'פעילה' },
-      { committee: 'הוועדה הזמנית לכספים', start: t(16, 0), finish: t(17, 30), location: 'אולם ועדת הכספים (קומה 3, אגף הוועדות)', status: 'פעילה' }
-    ],
-    plenum: [],
-    votes: [{
-      title: 'הצעת חוק לדוגמה (קריאה שנייה)',
-      at: t(12, 15),
-      counts: { בעד: 42, נגד: 31, נמנע: 3 },
-      voters: [
-        { name: 'כמיל אבו רוקן', result: 'בעד' }, { name: 'אמיר אוחנה', result: 'נגד' },
-        { name: 'מנסור עבאס', result: 'בעד' }, { name: 'יבגני סובה', result: 'בעד' },
-        { name: 'עפר כסיף', result: 'נגד' }, { name: 'גלית דיסטל אטבריאן', result: 'בעד' }
-      ]
-    }]
+// Plenum page live stream reuses the same player logic (muted preview, unmute, PiP, embed fallback).
+function hideSoundPl() { const b = document.getElementById('plenum-sound'); if (b) b.classList.add('hidden'); }
+function showSoundPl() { if (TAP_ONLY) return; const b = document.getElementById('plenum-sound'); if (b) b.classList.remove('hidden'); }
+
+function markPlenumOk() {
+  if (streamOK) return;
+  streamOK = true;
+  clearStreamTimer();
+  const plPlay = document.getElementById('plenum-play');
+  const plIframe = document.getElementById('plenum-iframe');
+  const plSound = document.getElementById('plenum-sound');
+  if (plPlay) plPlay.classList.add('hidden');
+  if (plIframe) plIframe.classList.add('hidden');
+  if (plSound) plSound.classList.add('hidden');
+  try { const v = document.getElementById('plenum-player'); if (v) v.muted = !audioUnmuted; } catch {}
+}
+
+function onPlenumStreamOk() { markPlenumOk(); }
+
+function onPlenumStreamFail() {
+  if (streamOK) return;
+  streamOK = true;
+  clearStreamTimer();
+  showPlenumIframeFallback();
+}
+
+function showPlenumIframeFallback() {
+  const plPlayer = document.getElementById('plenum-player');
+  const plPlay = document.getElementById('plenum-play');
+  const plError = document.getElementById('plenum-error');
+  const plIframe = document.getElementById('plenum-iframe');
+  if (plPlayer) {
+    try { plPlayer.pause(); } catch {}
+    try { plPlayer.classList.add('hidden'); plPlayer.removeAttribute('src'); plPlayer.load(); } catch {}
+  }
+  if (hls) { try { hls.destroy(); } catch {} hls = null; }
+  if (plPlay) plPlay.classList.add('hidden');
+  if (!plIframe) return;
+  plIframe.classList.remove('hidden');
+  plIframe.src = EMBED_SRC;
+  plIframe.onload = () => { streamOK = true; };
+  plIframe.onerror = () => {
+    if (streamOK) return;
+    streamOK = true;
+    if (plError) plError.classList.add('show');
+    if (plPlay) plPlay.classList.remove('hidden');
   };
 }
 
-function fetchWithTimeout(url, ms) {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('timeout')), ms);
-    fetch(url).then(r => { clearTimeout(t); resolve(r); }, e => { clearTimeout(t); reject(e); });
-  });
-}
-
-async function loadData() {
-  try {
-    const res = await fetchWithTimeout(DATA_URL, FETCH_TIMEOUT_MS);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const json = await res.json();
-    if (!json || typeof json !== 'object') throw new Error('bad payload');
-    data = json;
-    liveLoaded = true;
-    elNotice.classList.remove('show');
-  } catch (e) {
-    if (!liveLoaded) {
-      data = sampleData();
-      elNotice.classList.add('show');
-    }
+async function startPlenumStream(forceMuted) {
+  const plPlayer = document.getElementById('plenum-player');
+  if (!plPlayer) return;
+  const plError = document.getElementById('plenum-error');
+  if (plError) plError.classList.remove('show');
+  if (forceMuted !== undefined) audioUnmuted = !forceMuted;
+  plPlayer.muted = !audioUnmuted;
+  const plSound = document.getElementById('plenum-sound');
+  if (plSound && audioUnmuted) hideSoundPl();
+  else if (plSound && !TAP_ONLY) showSoundPl();
+  streamOK = false;
+  clearStreamTimer();
+  streamTimer = setTimeout(onPlenumStreamFail, 8000);
+  function seal() {
+    plPlayer.removeEventListener('loadeddata', onPlenumStreamOk);
+    plPlayer.removeEventListener('playing', onPlenumStreamOk);
+    plPlayer.removeEventListener('error', onPlenumStreamFail);
+    if (hls) { try { hls.off(Hls.Events.ERROR, onPlenumStreamFail); } catch {} }
+    markPlenumOk();
   }
-  renderAll();
+  plPlayer.addEventListener('loadeddata', onPlenumStreamOk, { once: true });
+  plPlayer.addEventListener('playing', onPlenumStreamOk, { once: true });
+  plPlayer.addEventListener('error', onPlenumStreamFail, { once: true });
+  try {
+    if (nativeHlsSupported()) {
+      plPlayer.src = HLS_SRC;
+      plPlayer.load();
+    } else {
+      await loadHls();
+      if (hls) { try { hls.destroy(); } catch {} hls = null; }
+      hls = new Hls();
+      hls.on(Hls.Events.ERROR, onPlenumStreamFail);
+      hls.attachMedia(plPlayer);
+      hls.loadSource(HLS_SRC);
+    }
+    await plPlayer.play();
+    seal();
+  } catch (e) { }
 }
 
-function streamKey(s) { return String(s.start || '') + '|' + String(s.committee || ''); }
-function isExpanded(s) { return expanded.get(streamKey(s)) === true; }
-function toggleExpand(s) {
-  const k = streamKey(s);
-  expanded.set(k, !isExpanded(s));
-  renderAll();
+function stopStreams() {
+  clearStreamTimer();
+  streamOK = false;
+  plStreamStarted = false;
+  try { if (hls) { try { hls.destroy(); } catch {} hls = null; } } catch {}
+  [elPlayer, document.getElementById('plenum-player')].forEach(function (v) {
+    try { if (v) { v.pause(); v.removeAttribute('src'); v.load(); } } catch {}
+  });
+  if (elPlayBtn) elPlayBtn.classList.remove('hidden');
+  if (elIframe) { elIframe.classList.add('hidden'); elIframe.src = ''; }
+  if (elLiveError) elLiveError.classList.remove('show');
+  hideSound();
+  const plPlay = document.getElementById('plenum-play');
+  const plIframe = document.getElementById('plenum-iframe');
+  const plError = document.getElementById('plenum-error');
+  if (plPlay) plPlay.classList.remove('hidden');
+  if (plIframe) { plIframe.classList.add('hidden'); plIframe.src = ''; }
+  if (plError) plError.classList.remove('show');
+  hideSoundPl();
 }
 
 function nativeHlsSupported() {
@@ -301,13 +380,219 @@ function buildDetails(s) {
   return panel;
 }
 
+// ---------- Plenum: home entry row (under NOW) ----------
+
+function renderPlenumEntry() {
+  if (!elPlenumEntry || !data) return;
+  const now = new Date();
+  const items = plenumItems();
+  const live = items.find(p => plenumStatus(p, now) === 'live');
+  const upcoming = items
+    .filter(p => plenumStatus(p, now) === 'upcoming')
+    .sort((a, b) => parse(a.start) - parse(b.start))[0];
+  const pastExists = items.some(p => plenumStatus(p, now) === 'past');
+  if (!live && !upcoming && !pastExists) { elPlenumEntry.innerHTML = ''; return; }
+
+  const p = live || upcoming;
+  const row = el('div', 'pe-row');
+  const body = el('div', 'pe-body');
+  if (live) {
+    const head = el('div', 'pe-head');
+    head.appendChild(el('span', 'pe-dot'));
+    head.appendChild(el('div', 'pe-title', 'מליאה מתקיימת'));
+    body.appendChild(head);
+    body.appendChild(el('div', 'pe-time', 'החלה ב־' + isoHM(p.start)));
+    if ((p.items || []).length) body.appendChild(el('div', 'pe-teaser', esc(p.items[0].name || '')));
+  } else if (upcoming) {
+    body.appendChild(el('div', 'pe-title', 'המליאה הבאה'));
+    body.appendChild(el('div', 'pe-time', ilDate(String(p.start).slice(0, 10)) + ' · ' + isoHM(p.start)));
+  } else {
+    body.appendChild(el('div', 'pe-plain', 'אין מליאה מתוזמנת כרגע'));
+  }
+  row.appendChild(body);
+  if (live || upcoming) {
+    row.addEventListener('click', function (ev) { ev.stopPropagation(); location.hash = '#plenum/' + p.id; });
+  } else if (pastExists) {
+    row.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      const t = document.getElementById('plenum');
+      if (t) t.scrollIntoView({ behavior: 'smooth' });
+    });
+  }
+  elPlenumEntry.appendChild(row);
+}
+
+// ---------- Plenum: home list (all sessions) ----------
+
+function renderPlenumList() {
+  const now = new Date();
+  const items = plenumItems(); // data order: newest first
+  elPlenum.innerHTML = '';
+  if (!items.length) { elPlenum.appendChild(el('div', 'pl-empty', 'אין ישיבות מליאה מתוכננות')); return; }
+  const frag = document.createDocumentFragment();
+  items.forEach(function (p) {
+    const st = plenumStatus(p, now);
+    const row = el('div', 'c-row' + (st === 'past' ? ' c-past' : ''));
+    row.addEventListener('click', function (ev) { ev.stopPropagation(); location.hash = '#plenum/' + p.id; });
+    const body = el('div', 'c-body');
+    body.appendChild(el('div', 'c-name', esc(p.name || 'ישיבת מליאה')));
+    const when = ilDate(String(p.start).slice(0, 10)) + ' · ' + isoHM(p.start) + (p.finish ? '–' + isoHM(p.finish) : '');
+    body.appendChild(el('div', 'c-meta', esc(when)));
+    const statusText = st === 'live' ? 'מתקיימת עכשיו' : st === 'upcoming' ? 'בהמשך' : 'הסתיימה';
+    body.appendChild(el('div', 'c-status' + (st === 'live' ? ' c-status--live' : ''), statusText));
+    row.appendChild(body);
+    row.appendChild(el('time', 'c-time', esc(when)));
+    frag.appendChild(row);
+  });
+  elPlenum.appendChild(frag);
+}
+
+// ---------- Plenum page ----------
+
+function renderPlenumPage() {
+  const p = findPlenum(plenumOpenId);
+  if (!p) { plenumOpenId = null; return; }
+  const now = new Date();
+  const st = plenumStatus(p, now);
+  const start = parse(p.start);
+  const finish = p.finish ? parse(p.finish) : null;
+  const when = isoHM(p.start) + (finish ? '–' + isoHM(p.finish) : '');
+  const statusText = st === 'live' ? 'מתקיימת עכשיו'
+    : st === 'past' ? 'הסתיימה' : 'תתקיים ב־' + isoHM(p.start);
+
+  let extra = '';
+  if (st === 'live') {
+    extra =
+      '<div class="player-wrap" style="margin-top:12px;">' +
+      '<video id="plenum-player" controls playsinline muted preload="none"></video>' +
+      '<button id="plenum-pip" class="pip-btn" type="button" aria-label="חלון צף" hidden>חלון צף</button>' +
+      '<button id="plenum-sound" class="sound-btn hidden" type="button" aria-label="הפעלת קול">הפעלת קול</button>' +
+      '<button id="plenum-play" class="live-play" type="button" aria-label="הפעלת שידור חי" direction="ltr">' +
+      '<svg class="live-play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.616v12.768L18.69 12z"/></svg>' +
+      '<span class="live-play-text">הפעלת שידור חי</span>' +
+      '</button>' +
+      '<iframe id="plenum-iframe" class="live-iframe hidden" src="" allowfullscreen></iframe>' +
+      '</div>' +
+      '<p id="plenum-error" class="live-error">השידור אינו זמין כרגע</p>';
+  } else if (st === 'past') {
+    extra = '<a class="archive-link" href="https://www.knesset.tv/" target="_blank" rel="noopener">להקלטות דיונים קודמים באתר ערוץ הכנסת</a>';
+  }
+
+  const items = (p.items || []);
+  let agenda = '';
+  if (items.length) {
+    agenda = items.map(function (it, i) {
+      return '<div class="plenum-item" direction="ltr">' +
+        '<span class="plenum-num" dir="ltr">' + esc(i + 1) + '.</span>' +
+        '<span class="plenum-text">' + esc(it.name || '') + '</span>' +
+        (it.type ? '<span class="plenum-type">' + esc(it.type) + '</span>' : '') +
+        '</div>';
+    }).join('');
+  } else {
+    agenda = '<div class="plenum-empty">סדר היום לא פורסם</div>';
+  }
+
+  const svotes = (p.votes || []);
+  let votesHtml = '';
+  if (svotes.length) {
+    votesHtml = svotes.map(function (v) {
+      const top = findVote(v.title, v.at);
+      const c = top && top.counts ? top.counts : {};
+      const yes = Number(c.בעד || 0), no = Number(c.נגד || 0), abs = Number(c.נמנע || 0);
+      const total = yes + no + abs;
+      const py = total ? Math.round(yes / total * 100) : 0;
+      const pn = total ? Math.round(no / total * 100) : 0;
+      const pa = total ? 100 - py - pn : 0;
+      const bar = total ?
+        '<div class="sv-bar" aria-label="תוצאות: בעד ' + esc(yes) + ', נגד ' + esc(no) + ', נמנע ' + esc(abs) + '">' +
+        '<div class="seg seg-yes" style="width:' + py + '%"></div>' +
+        '<div class="seg seg-no" style="width:' + pn + '%"></div>' +
+        '<div class="seg seg-abs" style="width:' + pa + '%"></div>' +
+        '</div>' : '';
+      const counts = total ? 'בעד ' + yes + ' · נגד ' + no + (abs ? ' · נמנע ' + abs : '') : '';
+      return '<div class="sv-row">' +
+        '<div class="sv-title">' + esc(v.title || '') + '</div>' +
+        '<time class="sv-time" dir="ltr" style="font-variant-numeric:tabular-nums">' + esc(isoHM(v.at)) + '</time>' +
+        bar +
+        (counts ? '<div class="sv-counts">' + esc(counts) + '</div>' : '') +
+        '</div>';
+    }).join('');
+  } else {
+    votesHtml = '<div class="plenum-empty">' + (st === 'past' ? 'לא נערכו הצבעות' : 'טרם נערכו הצבעות') + '</div>';
+  }
+
+  const elPlenumContent = document.getElementById('plenum-content');
+  elPlenumContent.innerHTML =
+    '<div class="plenum-meta" dir="ltr" style="font-variant-numeric:tabular-nums">' + esc(ilDate(String(p.start).slice(0, 10))) + ' · ' + esc(when) + '</div>' +
+    '<div class="plenum-status' + (st === 'live' ? ' plenum-status--live' : '') + '">' +
+    (st === 'live' ? '<span class="plenum-dot" aria-hidden="true"></span>' : '') + esc(statusText) + '</div>' +
+    extra +
+    '<h2 class="plenum-sub">סדר היום</h2>' +
+    '<div class="plenum-agenda">' + agenda + '</div>' +
+    '<h2 class="plenum-sub">הצבעות בישיבה</h2>' +
+    '<div class="plenum-votes">' + votesHtml + '</div>' +
+    '<div class="plenum-source" style="margin-top:26px;border-top:1px var(--hairline);padding-top:12px;">' +
+    '<div class="attrib-row" style="margin-top:8px;"><span class="attrib-source">המקור: אתר הכנסת</span><span class="attrib-site" dir="ltr">KNESSET.GOV.IL</span></div>' +
+    '</div>';
+
+  const plBack = document.getElementById('plenum-back');
+  plBack.addEventListener('click', function (ev) {
+    ev.stopPropagation();
+    location.hash = '#top';
+  });
+
+  const plPlay = document.getElementById('plenum-play');
+  const plSound = document.getElementById('plenum-sound');
+  const plPip = document.getElementById('plenum-pip');
+  if (plPlay) plPlay.onclick = function (ev) { ev.stopPropagation(); audioUnmuted = true; startPlenumStream(false); };
+  if (plSound) plSound.onclick = function (ev) {
+    ev.stopPropagation();
+    const plPlayer = document.getElementById('plenum-player');
+    if (plPlayer) { plPlayer.muted = false; }
+    try { plPlayer.play().catch(function () { }); } catch {}
+    hideSoundPl();
+  };
+  if (plPip && !plPip.dataset.wired) {
+    plPip.dataset.wired = '1';
+    const plPlayer = document.getElementById('plenum-player');
+    if (!document.pictureInPictureEnabled && (plPlayer && typeof plPlayer.webkitSetPresentationMode !== 'function')) {
+      plPip.hidden = true;
+    } else {
+      plPip.addEventListener('click', async function (ev) {
+        ev.stopPropagation();
+        try {
+          if (document.pictureInPictureElement) { await document.exitPictureInPicture(); }
+          else if (document.pictureInPictureEnabled) { await plPlayer.requestPictureInPicture(); }
+          else if (plPlayer && typeof plPlayer.webkitSetPresentationMode === 'function') { plPlayer.webkitSetPresentationMode('picture-in-picture'); }
+        } catch {}
+      });
+    }
+  }
+
+  if (st === 'live' && !plStreamStarted) {
+    plStreamStarted = true;
+    startPlenumStream(true);
+  }
+}
+
+// ---------- View routing ----------
+
+function updateView() {
+  const open = !!plenumOpenId;
+  document.body.classList.toggle('plenum-open', open);
+  stopStreams();
+  if (open) { renderPlenumPage(); setNavActive('#plenum'); }
+}
+
 function renderAll() {
   renderHeader();
   renderLive();
   renderNowPlaying();
   renderCommittees();
-  renderPlenum();
+  renderPlenumEntry();
+  renderPlenumList();
   renderVotes();
+  updateView();
   if (!navReady) { setupNav(); navReady = true; }
 }
 
@@ -380,30 +665,6 @@ function renderCommittees() {
     if (isExpanded(s)) frag.appendChild(buildDetails(s));
   });
   elCommittees.appendChild(frag);
-}
-
-function renderPlenum() {
-  const now = new Date();
-  const items = ((data && data.plenum) || []).slice().sort((a, b) => parse(a.start) - parse(b.start));
-  elPlenum.innerHTML = '';
-  if (!items.length) { elPlenum.appendChild(el('div', 'pl-empty', 'אין ישיבת מליאה מתוזמנת')); return; }
-  const frag = document.createDocumentFragment();
-  items.forEach(p => {
-    const row = el('div', 'c-row');
-    const body = el('div', 'c-body');
-    body.appendChild(el('div', 'c-name', esc(p.name || 'ישיבת מליאה')));
-    const list = el('ul', 'p-list');
-    (p.items || []).forEach(it => {
-      const li = el('li');
-      li.textContent = (it.name ? esc(it.name) : '') + (it.type ? ' – ' + esc(it.type) : '');
-      list.appendChild(li);
-    });
-    body.appendChild(list);
-    row.appendChild(body);
-    row.appendChild(el('time', 'c-time', isoHM(p.start) + (p.finish ? '–' + isoHM(p.finish) : '')));
-    frag.appendChild(row);
-  });
-  elPlenum.appendChild(frag);
 }
 
 function voteCountsText(c) {
@@ -490,12 +751,15 @@ function setNavActive(hash) {
   });
 }
 function updateNav() {
+  if (plenumOpenId) return;
   const y = window.scrollY || 0;
   const com = document.getElementById('committees');
+  const pln = document.getElementById('plenum');
   const votes = document.getElementById('votes');
   let hash = '#top';
   if (votes && y + 120 >= votes.offsetTop) hash = '#votes';
   else if (com && y + 120 >= com.offsetTop) hash = '#committees';
+  else if (pln && y + 120 >= pln.offsetTop) hash = '#plenum';
   setNavActive(hash);
 }
 function setupNav() {
@@ -505,13 +769,35 @@ function setupNav() {
     a.addEventListener('click', ev => {
       ev.preventDefault();
       const id = a.hash.slice(1);
+      if (plenumOpenId) {
+        if (id === 'plenum') return;
+        plenumOpenId = null;
+        renderAll();
+      }
       if (!id) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
       const target = document.getElementById(id);
       if (target) target.scrollIntoView({ behavior: 'smooth' });
       else window.scrollTo({ top: 0, behavior: 'smooth' });
+      setNavActive(a.hash);
     });
   });
 }
+
+const plBack = document.getElementById('plenum-back');
+if (plBack) plBack.addEventListener('click', function (ev) {
+  ev.stopPropagation();
+  location.hash = '#top';
+});
+
+window.addEventListener('hashchange', function () {
+  const hash = location.hash || '#top';
+  if (hash.startsWith('#plenum/')) {
+    const id = hash.slice(8);
+    if (data && findPlenum(id)) { plenumOpenId = id; renderAll(); return; }
+  }
+  plenumOpenId = null;
+  renderAll();
+});
 
 btnRefresh.addEventListener('click', async () => {
   btnRefresh.disabled = true;
@@ -522,19 +808,73 @@ btnRefresh.addEventListener('click', async () => {
   btnRefresh.disabled = false;
 });
 
-loadData();
-setInterval(loadData, REFRESH_MS);
+function sampleData() {
+  const now = new Date();
+  const ymd = toILKey(now);
+  const pad = n => String(n).padStart(2, '0');
+  const t = (h, m) => `${ymd}T${pad(h)}:${pad(m)}:00+02:00`;
+  return {
+    updated_at: now.toISOString(),
+    date: ymd,
+    committee_sessions: [
+      { committee: 'הוועדה המסדרת', start: t(9, 30), finish: null, location: 'אולם ועדת הכנסת (קומה 3, אגף הוועדות)', status: 'פעילה' },
+      { committee: 'הוועדה הזמנית לכספים', start: t(16, 0), finish: t(17, 30), location: 'אולם ועדת הכספים (קומה 3, אגף הוועדות)', status: 'פעילה' }
+    ],
+    plenum: [{
+      id: 'pl-sample',
+      name: 'ישיבת מליאה שבועית',
+      start: t(16, 0),
+      finish: null,
+      items: [
+        { name: 'הצעת חוק לדוגמה (קריאה שנייה)', type: 'הצעת חוק' },
+        { name: 'נאומים בני דקה מסיעות הבית', type: 'פריטי מליאה' }
+      ],
+      votes: [{ title: 'הצעת חוק לדוגמה (קריאה שנייה)', at: t(12, 15) }]
+    }],
+    votes: [{
+      title: 'הצעת חוק לדוגמה (קריאה שנייה)',
+      at: t(12, 15),
+      counts: { בעד: 42, נגד: 31, נמנע: 3 },
+      voters: [
+        { name: 'כמיל אבו רוקן', result: 'בעד' }, { name: 'אמיר אוחנה', result: 'נגד' },
+        { name: 'מנסור עבאס', result: 'בעד' }, { name: 'יבגני סובה', result: 'בעד' },
+        { name: 'עפר כסיף', result: 'נגד' }, { name: 'גלית דיסטל אטבריאן', result: 'בעד' }
+      ]
+    }]
+  };
+}
 
-if (elPlayBtn) elPlayBtn.addEventListener('click', ev => { ev.stopPropagation(); audioUnmuted = true; startStream(false); });
+function fetchWithTimeout(url, ms) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms);
+    fetch(url).then(r => { clearTimeout(t); resolve(r); }, e => { clearTimeout(t); reject(e); });
+  });
+}
 
-if (elSoundBtn) elSoundBtn.addEventListener('click', ev => {
-  ev.stopPropagation();
-  if (elIframe && !elIframe.classList.contains('hidden')) return;
-  audioUnmuted = true;
-  elPlayer.muted = false;
-  hideSound();
-  try { elPlayer.play().catch(() => {}); } catch {}
-});
+async function loadData() {
+  try {
+    const res = await fetchWithTimeout(DATA_URL, FETCH_TIMEOUT_MS);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    if (!json || typeof json !== 'object') throw new Error('bad payload');
+    data = json;
+    liveLoaded = true;
+    elNotice.classList.remove('show');
+  } catch (e) {
+    if (!liveLoaded) {
+      data = sampleData();
+      elNotice.classList.add('show');
+    }
+  }
+  plenumOpenId = null;
+  const hash = location.hash || '#top';
+  if (hash.startsWith('#plenum/')) {
+    const id = hash.slice(8);
+    if (findPlenum(id)) plenumOpenId = id;
+    else location.hash = '#top';
+  }
+  renderAll();
+}
 
 function setPreview(active) {
   if (TAP_ONLY) return;
@@ -570,3 +910,17 @@ if (elPipBtn) {
     });
   }
 }
+
+if (elPlayBtn) elPlayBtn.addEventListener('click', ev => { ev.stopPropagation(); audioUnmuted = true; startStream(false); });
+
+if (elSoundBtn) elSoundBtn.addEventListener('click', ev => {
+  ev.stopPropagation();
+  if (elIframe && !elIframe.classList.contains('hidden')) return;
+  audioUnmuted = true;
+  elPlayer.muted = false;
+  hideSound();
+  try { elPlayer.play().catch(() => {}); } catch {}
+});
+
+loadData();
+setInterval(loadData, REFRESH_MS);

@@ -1,11 +1,11 @@
 {
   "slug": "knesset-today",
   "title": "מה קורה בכנסת",
-  "description": "לוח זמנים, ועדות והצבעות מהכנסת",
+  "description": "לוח זמנים, ועדות, מליאה והצבעות מהכנסת",
   "language": "he",
   "direction": "rtl",
   "stack": "vanilla",
-  "tags": ["knesset", "news", "broadcast", "live"],
+  "tags": ["knesset", "news", "broadcast", "live", "plenum"],
   "apis": ["Knesset OData"],
   "icon": "\uD83C\uDFEB\uFE0F",
   "issue_number": 20,

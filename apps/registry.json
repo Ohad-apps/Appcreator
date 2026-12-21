@@ -2,7 +2,7 @@
   {
     "slug": "knesset-today",
     "title": "מה קורה בכנסת",
-    "description": "לוח זמנים, ועדות והצבעות מהכנסת",
+    "description": "לוח זמנים, ועדות, מליאה והצבעות מהכנסת",
     "language": "he",
     "direction": "rtl",
     "stack": "vanilla",
@@ -10,7 +10,8 @@
       "knesset",
       "news",
       "broadcast",
-      "live"
+      "live",
+      "plenum"
     ],
     "apis": [
       "Knesset OData"
