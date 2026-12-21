@@ -12,6 +12,18 @@ const elVotes = document.getElementById('votes-list');
 const elNotice = document.getElementById('notice');
 const btnRefresh = document.querySelector('.btn-refresh');
 
+const elLiveStream = document.getElementById('live-stream');
+const elPlayer = document.getElementById('knesset-player');
+const elPlayBtn = document.getElementById('live-play');
+const elLiveError = document.getElementById('live-error');
+
+const HLS_SRC = 'https://kneset.gostreaming.tv/p2-kneset/_definst_/myStream/playlist.m3u8';
+const HLS_CDN = 'https://cdn.jsdelivr.net/npm/hls.js@1';
+
+let hls = null;
+let hlsPromise = null;
+const expanded = new Map();
+
 let data = null;
 let liveLoaded = false;
 let navReady = false;
@@ -110,6 +122,96 @@ async function loadData() {
   renderAll();
 }
 
+function streamKey(s) { return String(s.start || '') + '|' + String(s.committee || ''); }
+function isExpanded(s) { return expanded.get(streamKey(s)) === true; }
+function toggleExpand(s) {
+  const k = streamKey(s);
+  expanded.set(k, !isExpanded(s));
+  renderAll();
+}
+
+function nativeHlsSupported() {
+  return !!(elPlayer && elPlayer.canPlayType && elPlayer.canPlayType('application/vnd.apple.mpegurl'));
+}
+
+function showStreamError() {
+  if (elLiveError) elLiveError.classList.add('show');
+  if (elPlayBtn) elPlayBtn.classList.remove('hidden');
+  try { if (elPlayer) elPlayer.removeAttribute('src'); } catch {}
+  if (hls) { try { hls.destroy(); } catch {} hls = null; }
+}
+
+async function startStream() {
+  if (!elPlayer) return;
+  if (elLiveError) elLiveError.classList.remove('show');
+  try {
+    if (nativeHlsSupported()) {
+      elPlayer.src = HLS_SRC;
+    } else {
+      if (!hlsPromise) {
+        hlsPromise = new Promise((resolve, reject) => {
+          const sc = document.createElement('script');
+          sc.src = HLS_CDN;
+          sc.onload = resolve;
+          sc.onerror = reject;
+          document.head.appendChild(sc);
+        });
+      }
+      await hlsPromise;
+      if (hls) { try { hls.destroy(); } catch {} }
+      hls = new Hls();
+      hls.attachMedia(elPlayer);
+      hls.loadSource(HLS_SRC);
+      hls.on(Hls.Events.ERROR, showStreamError);
+    }
+    elPlayer.addEventListener('error', showStreamError, { once: true });
+    await elPlayer.play();
+    if (elPlayBtn) elPlayBtn.classList.add('hidden');
+  } catch (e) {
+    showStreamError();
+  }
+}
+
+function buildDetails(s) {
+  const panel = el('div', 'c-expand');
+  const lab = el('div', 'c-expand-label'); lab.textContent = 'סדר היום';
+  panel.appendChild(lab);
+  const items = (s.items || []);
+  if (items.length) {
+    items.forEach(it => {
+      const row = el('div', 'c-expand-item'); row.textContent = esc(it.name);
+      panel.appendChild(row);
+    });
+  } else {
+    const empty = el('div', 'c-expand-empty'); empty.textContent = 'סדר היום לא פורסם';
+    panel.appendChild(empty);
+  }
+  if (s.location) {
+    const line = el('div', 'c-expand-line'); line.textContent = 'מיקום · ' + esc(s.location);
+    panel.appendChild(line);
+  }
+  const st = statusOf(s, new Date());
+  const line = el('div', 'c-expand-line');
+  line.textContent = 'סטטוס · ' + (st === 'live' ? 'מתקיים עכשיו' : st === 'upcoming' ? 'בהמשך היום' : 'הסתיים');
+  panel.appendChild(line);
+  if (s.broadcast_url) {
+    const a = el('a', 'c-watch-link');
+    a.href = s.broadcast_url; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = 'לצפייה בשידור הדיון';
+    panel.appendChild(a);
+  } else if (st === 'live') {
+    const b = el('button', 'c-watch-btn'); b.textContent = 'לצפייה בערוץ הכנסת';
+    b.addEventListener('click', ev => {
+      ev.stopPropagation();
+      const sec = document.getElementById('live-stream');
+      if (sec) sec.scrollIntoView({ behavior: 'smooth' });
+      startStream();
+    });
+    panel.appendChild(b);
+  }
+  return panel;
+}
+
 function renderAll() {
   renderHeader();
   renderLive();
@@ -147,8 +249,11 @@ function renderLive() {
   elLive.appendChild(label);
   if (liveNow.length) {
     liveNow.forEach(s => {
-      elLive.appendChild(el('div', 'now-name', esc(s.committee)));
+      const name = el('div', 'now-name now-tappable', esc(s.committee));
+      name.addEventListener('click', ev => { ev.stopPropagation(); toggleExpand(s); });
+      elLive.appendChild(name);
       if (s.location) elLive.appendChild(el('div', 'now-loc', esc(s.location)));
+      if (isExpanded(s)) elLive.appendChild(buildDetails(s));
     });
   } else {
     elLive.appendChild(el('div', 'now-none', 'אין דיונים פעילים כרגע'));
@@ -174,7 +279,11 @@ function renderCommittees() {
     body.appendChild(el('div', 'c-status' + (st === 'live' ? ' c-status--live' : ''), st === 'live' ? 'מתקיים עכשיו' : st === 'upcoming' ? 'בהמשך היום' : 'הסתיים'));
     row.appendChild(body);
     row.appendChild(el('time', 'c-time', `${isoHM(s.start)}${s.finish ? '–' + isoHM(s.finish) : ''}`));
+    const chev = el('span', 'c-chevron', isExpanded(s) ? '−' : '+');
+    row.appendChild(chev);
+    row.addEventListener('click', ev => { ev.stopPropagation(); toggleExpand(s); });
     frag.appendChild(row);
+    if (isExpanded(s)) frag.appendChild(buildDetails(s));
   });
   elCommittees.appendChild(frag);
 }
@@ -321,3 +430,5 @@ btnRefresh.addEventListener('click', async () => {
 
 loadData();
 setInterval(loadData, REFRESH_MS);
+
+if (elPlayBtn) elPlayBtn.addEventListener('click', ev => { ev.stopPropagation(); startStream(); });
