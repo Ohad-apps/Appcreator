@@ -7,7 +7,7 @@ const elCommitteeDate = document.getElementById('elCommitteeDate');
 const elVoteTime = document.getElementById('elVoteTime');
 const elLive = document.getElementById('live');
 const elCommittees = document.getElementById('committees-list');
-const elPlenum = document.getElementById('plenum-list');
+const elPlenum = document.getElementById('plenum');
 const elPlenumEntry = document.getElementById('plenum-entry-content');
 const elVotes = document.getElementById('votes-list');
 const elNotice = document.getElementById('notice');
@@ -44,15 +44,19 @@ let navReady = false;
 let plenumOpenId = null;
 let plStreamStarted = false;
 
-function esc(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-function el(tag, cls, html) {
+// Plenum carousel state
+let plContainer = null;
+let plPanels = [];        // scroll order: newest -> oldest (rightward swipe reveals newer/future)
+let plCurrentIndex = 0;
+let plOpenKey = null;     // 'sessionId-agenda' | 'sessionId-votes', only one open at a time
+let plPrevBtn = null;
+let plNextBtn = null;
+let plDots = null;
+
+function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
-  if (html !== undefined) e.innerHTML = html;
+  if (text !== undefined) e.textContent = text;  // RAW text — never esc() here
   return e;
 }
 function isoHM(iso) { return String(iso == null ? '' : iso).slice(11, 16); }
@@ -68,6 +72,16 @@ function ilDate(isoDate) {
     const d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
     try {
       return d.toLocaleDateString('he-IL', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }).replace(/, /, ' · ');
+    } catch { return p[2] + ' בדצמבר ' + p[0]; }
+  }
+  return String(isoDate);
+}
+function ilDayMonth(isoDate) {
+  const p = String(isoDate).split('-');
+  if (p.length === 3) {
+    const d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
+    try {
+      return d.toLocaleDateString('he-IL', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }).replace(/, /, ' · ');
     } catch { return p[2] + ' בדצמבר ' + p[0]; }
   }
   return String(isoDate);
@@ -115,7 +129,7 @@ function plenumStatus(p, now) {
 function plenumItems() {
   return ((data && data.plenum) || []).map((p, i) => ({ id: p.id || 'pl-' + i, ...p }));
 }
-function findPlenum(id) { return plenumItems().find(p => p.id === id); }
+function findPlenum(id) { return plenumItems().find(p => String(p.id) === String(id)); }
 function findVote(title, at) {
   return (data && data.votes || []).find(v => String(v.title) === String(title) && String(v.at) === String(at));
 }
@@ -125,7 +139,7 @@ function renderNowPlaying() {
   const now = new Date();
   const sessions = (data.committee_sessions || []);
   const live = sessions.find(s => statusOf(s, now) === 'live');
-  if (live) { elNowPlaying.textContent = 'כנראה משודר: משודר כעת: ' + esc(live.committee); return; }
+  if (live) { elNowPlaying.textContent = 'כנראה משודר: משודר כעת: ' + live.committee; return; }
   if (((data.plenum || [])).some(p => plenumOngoing(p, now))) { elNowPlaying.textContent = 'כנראה משודר: משודר כעת: מליאת הכנסת'; return; }
   elNowPlaying.textContent = 'ערוץ הכנסת · שידורים חיים מהמשכן';
 }
@@ -226,7 +240,7 @@ async function startStream(forceMuted) {
   }
 }
 
-// Plenum page live stream reuses the same player logic (muted preview, unmute, PiP, embed fallback).
+// Plenum panel live stream reuses the same player logic (muted preview, unmute, PiP, embed fallback).
 function hideSoundPl() { const b = document.getElementById('plenum-sound'); if (b) b.classList.add('hidden'); }
 function showSoundPl() { if (TAP_ONLY) return; const b = document.getElementById('plenum-sound'); if (b) b.classList.remove('hidden'); }
 
@@ -315,25 +329,11 @@ async function startPlenumStream(forceMuted) {
   } catch (e) { }
 }
 
-function stopStreams() {
-  clearStreamTimer();
-  streamOK = false;
-  plStreamStarted = false;
-  try { if (hls) { try { hls.destroy(); } catch {} hls = null; } } catch {}
-  [elPlayer, document.getElementById('plenum-player')].forEach(function (v) {
-    try { if (v) { v.pause(); v.removeAttribute('src'); v.load(); } } catch {}
-  });
-  if (elPlayBtn) elPlayBtn.classList.remove('hidden');
-  if (elIframe) { elIframe.classList.add('hidden'); elIframe.src = ''; }
-  if (elLiveError) elLiveError.classList.remove('show');
-  hideSound();
-  const plPlay = document.getElementById('plenum-play');
-  const plIframe = document.getElementById('plenum-iframe');
-  const plError = document.getElementById('plenum-error');
-  if (plPlay) plPlay.classList.remove('hidden');
-  if (plIframe) { plIframe.classList.add('hidden'); plIframe.src = ''; }
-  if (plError) plError.classList.remove('show');
-  hideSoundPl();
+function pausePlenumPlayer() {
+  const v = document.getElementById('plenum-player');
+  if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch {} }
+  const ifr = document.getElementById('plenum-iframe');
+  if (ifr) { ifr.classList.add('hidden'); ifr.src = ''; }
 }
 
 function nativeHlsSupported() {
@@ -347,7 +347,7 @@ function buildDetails(s) {
   const items = (s.items || []);
   if (items.length) {
     items.forEach(it => {
-      const row = el('div', 'c-expand-item'); row.textContent = esc(it.name);
+      const row = el('div', 'c-expand-item'); row.textContent = it.name;
       panel.appendChild(row);
     });
   } else {
@@ -355,7 +355,7 @@ function buildDetails(s) {
     panel.appendChild(empty);
   }
   if (s.location) {
-    const line = el('div', 'c-expand-line'); line.textContent = 'מיקום · ' + esc(s.location);
+    const line = el('div', 'c-expand-line'); line.textContent = 'מיקום · ' + s.location;
     panel.appendChild(line);
   }
   const st = statusOf(s, new Date());
@@ -402,7 +402,7 @@ function renderPlenumEntry() {
     head.appendChild(el('div', 'pe-title', 'מליאה מתקיימת'));
     body.appendChild(head);
     body.appendChild(el('div', 'pe-time', 'החלה ב־' + isoHM(p.start)));
-    if ((p.items || []).length) body.appendChild(el('div', 'pe-teaser', esc(p.items[0].name || '')));
+    if ((p.items || []).length) body.appendChild(el('div', 'pe-teaser', p.items[0].name || ''));
   } else if (upcoming) {
     body.appendChild(el('div', 'pe-title', 'המליאה הבאה'));
     body.appendChild(el('div', 'pe-time', ilDate(String(p.start).slice(0, 10)) + ' · ' + isoHM(p.start)));
@@ -422,48 +422,161 @@ function renderPlenumEntry() {
   elPlenumEntry.appendChild(row);
 }
 
-// ---------- Plenum: home list (all sessions) ----------
+// ---------- Plenum: carousel (replaces plenum list + page dump) ----------
 
-function renderPlenumList() {
-  const now = new Date();
-  const items = plenumItems(); // data order: newest first
-  elPlenum.innerHTML = '';
-  if (!items.length) { elPlenum.appendChild(el('div', 'pl-empty', 'אין ישיבות מליאה מתוכננות')); return; }
-  const frag = document.createDocumentFragment();
-  items.forEach(function (p) {
-    const st = plenumStatus(p, now);
-    const row = el('div', 'c-row' + (st === 'past' ? ' c-past' : ''));
-    row.addEventListener('click', function (ev) { ev.stopPropagation(); location.hash = '#plenum/' + p.id; });
-    const body = el('div', 'c-body');
-    body.appendChild(el('div', 'c-name', esc(p.name || 'ישיבת מליאה')));
-    const when = ilDate(String(p.start).slice(0, 10)) + ' · ' + isoHM(p.start) + (p.finish ? '–' + isoHM(p.finish) : '');
-    body.appendChild(el('div', 'c-meta', esc(when)));
-    const statusText = st === 'live' ? 'מתקיימת עכשיו' : st === 'upcoming' ? 'בהמשך' : 'הסתיימה';
-    body.appendChild(el('div', 'c-status' + (st === 'live' ? ' c-status--live' : ''), statusText));
-    row.appendChild(body);
-    row.appendChild(el('time', 'c-time', esc(when)));
-    frag.appendChild(row);
-  });
-  elPlenum.appendChild(frag);
+function plPanelW() { return plContainer ? plContainer.clientWidth : 0; }
+
+function renderPlenumHints() {
+  const n = plPanels.length;
+  if (plDots) {
+    plDots.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < n; i++) {
+      const b = el('button', 'pl-dot' + (i === plCurrentIndex ? ' active' : ''));
+      b.type = 'button';
+      b.addEventListener('click', function () { plMoveTo(i); });
+      frag.appendChild(b);
+    }
+    plDots.appendChild(frag);
+  }
+  if (plPrevBtn) plPrevBtn.hidden = plCurrentIndex >= n - 1;
+  if (plNextBtn) plNextBtn.hidden = plCurrentIndex <= 0;
 }
 
-// ---------- Plenum page ----------
+function plMoveTo(i) {
+  plCurrentIndex = i;
+  if (plContainer) plContainer.scrollTo({ left: i * plPanelW(), behavior: 'smooth' });
+  renderPlenumHints();
+}
+function plMove(delta) {
+  const n = plPanels.length;
+  let i = plCurrentIndex + delta;
+  if (i < 0) i = 0;
+  if (i >= n) i = n - 1;
+  plMoveTo(i);
+}
+function onPlenumScroll() {
+  if (!plContainer || plPanels.length === 0) return;
+  const w = plContainer.clientWidth || 1;
+  let i = Math.round(plContainer.scrollLeft / w);
+  if (i < 0) i = 0;
+  if (i > plPanels.length - 1) i = plPanels.length - 1;
+  if (i !== plCurrentIndex) { plCurrentIndex = i; renderPlenumHints(); }
+}
+function scrollToPlenumId(id) {
+  const i = plPanels.indexOf(findPlenum(id));
+  if (i >= 0) plMoveTo(i);
+}
 
-function renderPlenumPage() {
-  const p = findPlenum(plenumOpenId);
-  if (!p) { plenumOpenId = null; return; }
-  const now = new Date();
-  const st = plenumStatus(p, now);
-  const start = parse(p.start);
-  const finish = p.finish ? parse(p.finish) : null;
-  const when = isoHM(p.start) + (finish ? '–' + isoHM(p.finish) : '');
-  const statusText = st === 'live' ? 'מתקיימת עכשיו'
-    : st === 'past' ? 'הסתיימה' : 'תתקיים ב־' + isoHM(p.start);
+function plToggleKey(key) {
+  plOpenKey = (plOpenKey === key) ? null : key;
+  renderAll();
+}
 
-  let extra = '';
+function plExpGroup(label, key, bodyBuilder) {
+  const open = plOpenKey === key;
+  const row = el('div', 'pl-exp-head');
+  row.setAttribute('role', 'button');
+  row.setAttribute('aria-expanded', open ? 'true' : 'false');
+  row.setAttribute('tabindex', '0');
+  row.appendChild(el('span', 'pl-exp-t', open ? '−' : '+'));
+  const t = el('span', 'pl-exp-l'); t.textContent = label; row.appendChild(t);
+  row.addEventListener('click', function (ev) { ev.stopPropagation(); plToggleKey(key); });
+  row.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); plToggleKey(key); }
+  });
+  const group = el('div', 'pl-exp-group');
+  group.appendChild(row);
+  if (open) group.appendChild(bodyBuilder());
+  return group;
+}
+
+function plAgendaBody(p) {
+  const box = el('div', 'pl-exp-body');
+  const items = p.items || [];
+  if (!items.length) { box.appendChild(el('div', 'pl-exp-empty', 'סדר היום לא פורסם')); return box; }
+  const frag = document.createDocumentFragment();
+  items.forEach(function (it, i) {
+    const row = el('div', 'pl-exp-item');
+    const line = el('div', 'pl-exp-line');
+    line.appendChild(el('span', 'pl-num', (i + 1) + '.'));
+    line.appendChild(el('span', 'pl-txt', it.name || ''));
+    row.appendChild(line);
+    if (it.type) row.appendChild(el('span', 'pl-type', it.type));
+    frag.appendChild(row);
+  });
+  box.appendChild(frag);
+  return box;
+}
+
+function plVotesBody(p, st) {
+  const box = el('div', 'pl-exp-body');
+  const votes = p.votes || [];
+  if (!votes.length) {
+    box.appendChild(el('div', 'pl-exp-empty', st === 'past' ? 'לא נערכו הצבעות' : 'טרם נערכו הצבעות'));
+    return box;
+  }
+  const frag = document.createDocumentFragment();
+  votes.forEach(function (v) {
+    const row = el('div', 'pl-vote');
+    row.appendChild(el('div', 'pl-vote-title', v.title || ''));
+    const timeDiv = el('div', 'pl-vote-time');
+    const t = el('span'); t.textContent = isoHM(v.at);
+    timeDiv.appendChild(t);
+    row.appendChild(timeDiv);
+    const top = findVote(v.title, v.at);
+    const c = top && top.counts ? top.counts : {};
+    const yes = Number(c.בעד || 0), no = Number(c.נגד || 0), abs = Number(c.נמנע || 0);
+    const total = yes + no + abs;
+    if (total) {
+      const r = n => Math.round(n / total * 100);
+      const bar = el('div', 'pl-vote-bar');
+      const segYes = el('div', 'pl-vote-seg pl-vote-seg--yes'); segYes.style.width = r(yes) + '%';
+      const segNo = el('div', 'pl-vote-seg pl-vote-seg--no'); segNo.style.width = r(no) + '%';
+      const segAbs = el('div', 'pl-vote-seg pl-vote-seg--abs'); segAbs.style.width = r(abs) + '%';
+      bar.appendChild(segYes); bar.appendChild(segNo); bar.appendChild(segAbs);
+      row.appendChild(bar);
+      const counts = el('div', 'pl-vote-counts');
+      counts.textContent = 'בעד ' + yes + ' · נגד ' + no + (abs ? ' · נמנע ' + abs : '');
+      row.appendChild(counts);
+    }
+    frag.appendChild(row);
+  });
+  box.appendChild(frag);
+  return box;
+}
+
+function buildPlenumPanel(p, st, now) {
+  const panel = el('div', 'pl-panel');
+  panel.dir = 'rtl';
+  const wrap = el('div', 'pl-wrap');
+  panel.appendChild(wrap);
+
+  const labelRow = el('div', 'pl-label-row');
+  if (st === 'live') labelRow.appendChild(el('span', 'pl-dot'));
+  const label = el('span', 'pl-label');
+  label.textContent = st === 'live' ? 'המליאה הנוכחית'
+    : st === 'upcoming' ? 'המליאה הבאה' : 'מליאה קודמת';
+  labelRow.appendChild(label);
+  wrap.appendChild(labelRow);
+
+  const when = el('div', 'pl-when');
   if (st === 'live') {
-    extra =
-      '<div class="player-wrap" style="margin-top:12px;">' +
+    when.textContent = ilDayMonth(p.start) + ' · החלה ב־' + isoHM(p.start);
+  } else if (st === 'upcoming') {
+    when.textContent = ilDayMonth(p.start) + ' · תחל ב־' + isoHM(p.start);
+  } else {
+    const r = el('span');
+    r.dir = 'ltr';
+    r.style.fontVariantNumeric = 'tabular-nums';
+    r.textContent = isoHM(p.start) + (p.finish ? '-' + isoHM(p.finish) : '');
+    when.appendChild(r);
+  }
+  wrap.appendChild(when);
+
+  if (st === 'live') {
+    const pw = el('div', 'player-wrap');
+    pw.innerHTML =
       '<video id="plenum-player" controls playsinline muted preload="none"></video>' +
       '<button id="plenum-pip" class="pip-btn" type="button" aria-label="חלון צף" hidden>חלון צף</button>' +
       '<button id="plenum-sound" class="sound-btn hidden" type="button" aria-label="הפעלת קול">הפעלת קול</button>' +
@@ -472,116 +585,151 @@ function renderPlenumPage() {
       '<span class="live-play-text">הפעלת שידור חי</span>' +
       '</button>' +
       '<iframe id="plenum-iframe" class="live-iframe hidden" src="" allowfullscreen></iframe>' +
-      '</div>' +
       '<p id="plenum-error" class="live-error">השידור אינו זמין כרגע</p>';
-  } else if (st === 'past') {
-    extra = '<a class="archive-link" href="https://www.knesset.tv/" target="_blank" rel="noopener">להקלטות דיונים קודמים באתר ערוץ הכנסת</a>';
-  }
+    wrap.appendChild(pw);
 
-  const items = (p.items || []);
-  let agenda = '';
-  if (items.length) {
-    agenda = items.map(function (it, i) {
-      return '<div class="plenum-item" direction="ltr">' +
-        '<span class="plenum-num" dir="ltr">' + esc(i + 1) + '.</span>' +
-        '<span class="plenum-text">' + esc(it.name || '') + '</span>' +
-        (it.type ? '<span class="plenum-type">' + esc(it.type) + '</span>' : '') +
-        '</div>';
-    }).join('');
-  } else {
-    agenda = '<div class="plenum-empty">סדר היום לא פורסם</div>';
-  }
-
-  const svotes = (p.votes || []);
-  let votesHtml = '';
-  if (svotes.length) {
-    votesHtml = svotes.map(function (v) {
-      const top = findVote(v.title, v.at);
-      const c = top && top.counts ? top.counts : {};
-      const yes = Number(c.בעד || 0), no = Number(c.נגד || 0), abs = Number(c.נמנע || 0);
-      const total = yes + no + abs;
-      const py = total ? Math.round(yes / total * 100) : 0;
-      const pn = total ? Math.round(no / total * 100) : 0;
-      const pa = total ? 100 - py - pn : 0;
-      const bar = total ?
-        '<div class="sv-bar" aria-label="תוצאות: בעד ' + esc(yes) + ', נגד ' + esc(no) + ', נמנע ' + esc(abs) + '">' +
-        '<div class="seg seg-yes" style="width:' + py + '%"></div>' +
-        '<div class="seg seg-no" style="width:' + pn + '%"></div>' +
-        '<div class="seg seg-abs" style="width:' + pa + '%"></div>' +
-        '</div>' : '';
-      const counts = total ? 'בעד ' + yes + ' · נגד ' + no + (abs ? ' · נמנע ' + abs : '') : '';
-      return '<div class="sv-row">' +
-        '<div class="sv-title">' + esc(v.title || '') + '</div>' +
-        '<time class="sv-time" dir="ltr" style="font-variant-numeric:tabular-nums">' + esc(isoHM(v.at)) + '</time>' +
-        bar +
-        (counts ? '<div class="sv-counts">' + esc(counts) + '</div>' : '') +
-        '</div>';
-    }).join('');
-  } else {
-    votesHtml = '<div class="plenum-empty">' + (st === 'past' ? 'לא נערכו הצבעות' : 'טרם נערכו הצבעות') + '</div>';
-  }
-
-  const elPlenumContent = document.getElementById('plenum-content');
-  elPlenumContent.innerHTML =
-    '<div class="plenum-meta" dir="ltr" style="font-variant-numeric:tabular-nums">' + esc(ilDate(String(p.start).slice(0, 10))) + ' · ' + esc(when) + '</div>' +
-    '<div class="plenum-status' + (st === 'live' ? ' plenum-status--live' : '') + '">' +
-    (st === 'live' ? '<span class="plenum-dot" aria-hidden="true"></span>' : '') + esc(statusText) + '</div>' +
-    extra +
-    '<h2 class="plenum-sub">סדר היום</h2>' +
-    '<div class="plenum-agenda">' + agenda + '</div>' +
-    '<h2 class="plenum-sub">הצבעות בישיבה</h2>' +
-    '<div class="plenum-votes">' + votesHtml + '</div>' +
-    '<div class="plenum-source" style="margin-top:26px;border-top:1px var(--hairline);padding-top:12px;">' +
-    '<div class="attrib-row" style="margin-top:8px;"><span class="attrib-source">המקור: אתר הכנסת</span><span class="attrib-site" dir="ltr">KNESSET.GOV.IL</span></div>' +
-    '</div>';
-
-  const plBack = document.getElementById('plenum-back');
-  plBack.addEventListener('click', function (ev) {
-    ev.stopPropagation();
-    location.hash = '#top';
-  });
-
-  const plPlay = document.getElementById('plenum-play');
-  const plSound = document.getElementById('plenum-sound');
-  const plPip = document.getElementById('plenum-pip');
-  if (plPlay) plPlay.onclick = function (ev) { ev.stopPropagation(); audioUnmuted = true; startPlenumStream(false); };
-  if (plSound) plSound.onclick = function (ev) {
-    ev.stopPropagation();
-    const plPlayer = document.getElementById('plenum-player');
-    if (plPlayer) { plPlayer.muted = false; }
-    try { plPlayer.play().catch(function () { }); } catch {}
-    hideSoundPl();
-  };
-  if (plPip && !plPip.dataset.wired) {
-    plPip.dataset.wired = '1';
-    const plPlayer = document.getElementById('plenum-player');
-    if (!document.pictureInPictureEnabled && (plPlayer && typeof plPlayer.webkitSetPresentationMode !== 'function')) {
-      plPip.hidden = true;
-    } else {
-      plPip.addEventListener('click', async function (ev) {
+    const plPlay = document.getElementById('plenum-play');
+    const plSound = document.getElementById('plenum-sound');
+    const plPip = document.getElementById('plenum-pip');
+    if (plPlay && !plPlay.dataset.wired) {
+      plPlay.dataset.wired = '1';
+      plPlay.addEventListener('click', function (ev) { ev.stopPropagation(); audioUnmuted = true; startPlenumStream(false); });
+    }
+    if (plSound && !plSound.dataset.wired) {
+      plSound.dataset.wired = '1';
+      plSound.addEventListener('click', function (ev) {
         ev.stopPropagation();
-        try {
-          if (document.pictureInPictureElement) { await document.exitPictureInPicture(); }
-          else if (document.pictureInPictureEnabled) { await plPlayer.requestPictureInPicture(); }
-          else if (plPlayer && typeof plPlayer.webkitSetPresentationMode === 'function') { plPlayer.webkitSetPresentationMode('picture-in-picture'); }
-        } catch {}
+        const plPlayer = document.getElementById('plenum-player');
+        if (plPlayer) { plPlayer.muted = false; }
+        try { plPlayer.play().catch(function () { }); } catch {}
+        hideSoundPl();
       });
+    }
+    if (plPip && !plPip.dataset.wired) {
+      plPip.dataset.wired = '1';
+      const plPlayer = document.getElementById('plenum-player');
+      if (!document.pictureInPictureEnabled && (plPlayer && typeof plPlayer.webkitSetPresentationMode !== 'function')) {
+        plPip.hidden = true;
+      } else {
+        plPip.addEventListener('click', async function (ev) {
+          ev.stopPropagation();
+          try {
+            if (document.pictureInPictureElement) { await document.exitPictureInPicture(); }
+            else if (document.pictureInPictureEnabled) { await plPlayer.requestPictureInPicture(); }
+            else if (plPlayer && typeof plPlayer.webkitSetPresentationMode === 'function') { plPlayer.webkitSetPresentationMode('picture-in-picture'); }
+          } catch {}
+        });
+      }
     }
   }
 
-  if (st === 'live' && !plStreamStarted) {
+  const items = p.items || [];
+  const completedTitles = new Set((data.votes || []).filter(function (v) { return parse(v.at) <= now; }).map(function (v) { return v.title; }));
+  const currentItem = st === 'live' ? items.find(function (it) { return !completedTitles.has(it.name || ''); }) : items[0];
+
+  const head = el('div', 'pl-head');
+  head.textContent = st === 'live' ? (currentItem ? 'עכשיו על סדר היום' : 'הנושא הבא על סדר היום')
+    : 'ראשון על סדר היום';
+  wrap.appendChild(head);
+
+  if (currentItem) {
+    const it = el('div', 'pl-item'); it.textContent = currentItem.name || '';
+    wrap.appendChild(it);
+  } else {
+    wrap.appendChild(el('div', 'pl-empty', 'סדר היום לא פורסם'));
+  }
+
+  const agendaKey = p.id + '-agenda';
+  const votesKey = p.id + '-votes';
+  wrap.appendChild(plExpGroup('סדר היום המלא (' + items.length + ')', agendaKey, function () { return plAgendaBody(p); }));
+  wrap.appendChild(plExpGroup('הצבעות בישיבה (' + (p.votes || []).length + ')', votesKey, function () { return plVotesBody(p, st); }));
+  if (st === 'past') {
+    const a = el('a', 'pl-watch');
+    a.href = 'https://www.knesset.tv/'; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = 'להקלטות באתר ערוץ הכנסת';
+    wrap.appendChild(a);
+  }
+
+  return panel;
+}
+
+function renderPlenum() {
+  if (!elPlenum || !data) return;
+  const now = new Date();
+  plPanels = plenumItems().slice().sort(function (a, b) { return parse(b.start) - parse(a.start); });
+
+  elPlenum.innerHTML = '';
+  if (!plPanels.length) {
+    elPlenum.appendChild(el('div', 'pl-empty', 'אין ישיבות מליאה מתוכננות'));
+    renderPlenumHints();
+    return;
+  }
+
+  const carousel = el('div', 'pl-carousel');
+  const track = el('div', 'pl-track');
+  plPanels.forEach(function (p) {
+    const st = plenumStatus(p, now);
+    track.appendChild(buildPlenumPanel(p, st, now));
+  });
+  carousel.appendChild(track);
+  elPlenum.appendChild(carousel);
+
+  const firstRender = !plContainer;
+  plContainer = carousel;
+  plPrevBtn = document.getElementById('pl-prev');
+  plNextBtn = document.getElementById('pl-next');
+  plDots = document.getElementById('pl-dots');
+
+  if (firstRender) {
+    const target = plPanels.find(p => plenumStatus(p, now) === 'live')
+      || plPanels.find(p => plenumStatus(p, now) === 'upcoming')
+      || plPanels.slice().reverse().find(p => plenumStatus(p, now) === 'past');
+    plCurrentIndex = target ? plPanels.indexOf(target) : 0;
+  } else if (plCurrentIndex >= plPanels.length) {
+    plCurrentIndex = plPanels.length - 1;
+  }
+
+  plContainer.scrollTo({ left: plCurrentIndex * plPanelW(), behavior: 'auto' });
+  renderPlenumHints();
+
+  plContainer.addEventListener('scroll', onPlenumScroll, { passive: true });
+  if (!plContainer.dataset.plwired) {
+    plContainer.dataset.plwired = '1';
+    let sx = 0, sy = 0, t0 = 0;
+    plContainer.addEventListener('touchstart', function (e) {
+      const t = e.touches[0]; sx = t.clientX; sy = t.clientY; t0 = Date.now();
+    }, { passive: true });
+    plContainer.addEventListener('touchend', function (e) {
+      const t = e.changedTouches[0];
+      const dx = t.clientX - sx;
+      const dy = Math.abs(t.clientY - sy);
+      if (Date.now() - t0 > 300) return;
+      if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy)) {
+        dx > 0 ? plMove(-1) : plMove(1);  // rightward swipe = next (future)
+      }
+    }, { passive: true });
+    if (plPrevBtn) plPrevBtn.addEventListener('click', function () { plMove(1); });   // מליאה קודמת = older
+    if (plNextBtn) plNextBtn.addEventListener('click', function () { plMove(-1); });  // מליאה הבאה = future
+  }
+
+  const live = plPanels.find(p => plenumStatus(p, now) === 'live');
+  if (live && !plStreamStarted && !streamOK && !TAP_ONLY) {
     plStreamStarted = true;
     startPlenumStream(true);
   }
 }
 
+// ---------- Plenum page ----------
+
+function renderPlenumPage() {
+  // Removed: the plenum experience is now the carousel on the home page.
+  // Hash #plenum/<id> scrolls the carousel to that panel (see hashchange handler).
+}
+
 // ---------- View routing ----------
 
 function updateView() {
-  const open = !!plenumOpenId;
-  document.body.classList.toggle('plenum-open', open);
-  stopStreams();
-  if (open) { renderPlenumPage(); setNavActive('#plenum'); }
+  // No separate plenum page view anymore; the carousel lives on the home page.
 }
 
 function renderAll() {
@@ -590,16 +738,17 @@ function renderAll() {
   renderNowPlaying();
   renderCommittees();
   renderPlenumEntry();
-  renderPlenumList();
+  renderPlenum();
   renderVotes();
   updateView();
   if (!navReady) { setupNav(); navReady = true; }
+  if (plenumOpenId) { scrollToPlenumId(plenumOpenId); plenumOpenId = null; }
 }
 
 function renderHeader() {
   const u = data ? data.updated_at : null;
   const hm = u ? isoHM(u) : '--:--';
-  elDate.innerHTML = esc(ilDate(data ? data.date : null)) + ' · עודכן <span dir="ltr" style="font-variant-numeric:tabular-nums">' + esc(hm) + '</span>';
+  elDate.innerHTML = ilDate(data ? data.date : null) + ' · עודכן <span dir="ltr" style="font-variant-numeric:tabular-nums">' + hm + '</span>';
   if (data && data.date) {
     const p = data.date.split('-');
     elCommitteeDate.textContent = p[2] + '.' + p[1];
@@ -607,7 +756,7 @@ function renderHeader() {
   if (data && data.votes && data.votes.length) {
     const latest = data.votes.slice().sort((a, b) => parse(b.at) - parse(a.at))[0];
     const p = latest.at.split('T')[0].split('-');
-    elVoteTime.innerHTML = '<span dir="ltr" style="font-variant-numeric:tabular-nums">' + p[2] + '.' + p[1] + ' · ' + esc(isoHM(latest.at)) + '</span>';
+    elVoteTime.innerHTML = '<span dir="ltr" style="font-variant-numeric:tabular-nums">' + p[2] + '.' + p[1] + ' · ' + isoHM(latest.at) + '</span>';
   }
 }
 
@@ -624,17 +773,17 @@ function renderLive() {
   elLive.appendChild(label);
   if (liveNow.length) {
     liveNow.forEach(s => {
-      const name = el('div', 'now-name now-tappable', esc(s.committee));
+      const name = el('div', 'now-name now-tappable', s.committee);
       name.addEventListener('click', ev => { ev.stopPropagation(); toggleExpand(s); });
       elLive.appendChild(name);
-      if (s.location) elLive.appendChild(el('div', 'now-loc', esc(s.location)));
+      if (s.location) elLive.appendChild(el('div', 'now-loc', s.location));
       if (isExpanded(s)) elLive.appendChild(buildDetails(s));
     });
   } else {
     elLive.appendChild(el('div', 'now-none', 'אין דיונים פעילים כרגע'));
     if (upcomingToday.length) {
       const s = upcomingToday[0];
-      elLive.appendChild(el('div', 'now-upcoming', 'הבא: <span dir="ltr" style="font-variant-numeric:tabular-nums">' + esc(isoHM(s.start)) + '</span> · ' + esc(s.committee) + (s.location ? ' · ' + esc(s.location) : '')));
+      elLive.appendChild(el('div', 'now-upcoming', 'הבא: <span dir="ltr" style="font-variant-numeric:tabular-nums">' + isoHM(s.start) + '</span> · ' + s.committee + (s.location ? ' · ' + s.location : '')));
     }
   }
 }
@@ -649,15 +798,19 @@ function renderCommittees() {
     const st = statusOf(s, now);
     const row = el('div', 'c-row' + (st === 'past' || st === 'stale' ? ' c-past' : ''));
     const body = el('div', 'c-body');
-    body.appendChild(el('div', 'c-name', esc(s.committee)));
-    if (s.location) body.appendChild(el('div', 'c-loc', esc(s.location)));
+    body.appendChild(el('div', 'c-name', s.committee));
+    if (s.location) body.appendChild(el('div', 'c-loc', s.location));
     const statusText = st === 'live' ? 'מתקיים עכשיו'
       : st === 'upcoming' ? 'בהמשך היום'
       : st === 'stale' ? 'החל ב־' + isoHM(parse(s.start)) + ' · שעת סיום לא פורסמה'
       : 'הסתיים';
     body.appendChild(el('div', 'c-status' + (st === 'live' ? ' c-status--live' : st === 'stale' ? ' c-stale' : ''), statusText));
     row.appendChild(body);
-    row.appendChild(el('time', 'c-time', `${isoHM(s.start)}${s.finish ? '–' + isoHM(s.finish) : ''}`));
+    const time = el('time', 'c-time');
+    time.dir = 'ltr';
+    time.style.fontVariantNumeric = 'tabular-nums';
+    time.textContent = isoHM(s.start) + (s.finish ? '–' + isoHM(s.finish) : '');
+    row.appendChild(time);
     const chev = el('span', 'c-chevron', isExpanded(s) ? '−' : '+');
     row.appendChild(chev);
     row.addEventListener('click', ev => { ev.stopPropagation(); toggleExpand(s); });
@@ -675,33 +828,45 @@ function voteCountsText(c) {
   return parts.join(' · ');
 }
 
+function countItem(label, labelCls, num, numCls) {
+  const c = el('div', 'count');
+  c.appendChild(el('span', 'count-label ' + labelCls, label));
+  c.appendChild(el('span', 'count-num ' + numCls, num));
+  return c;
+}
+
 function voteCard(v, i, big) {
   const c = v.counts || {};
   const yes = Number(c.בעד || 0), no = Number(c.נגד || 0), abs = Number(c.נמנע || 0);
   const total = yes + no + abs;
   const r = n => total ? Math.round(n / total * 100) : 0;
   const py = r(yes), pn = r(no), pa = 100 - py - pn;
+
   const card = el('div', big ? 'vote-main' : 'vote-row');
+
   if (big) {
-    card.innerHTML =
-      '<h1 class="vote-title">' + esc(v.title) + '</h1>' +
-      '<div class="vote-bar" aria-label="תוצאות: בעד ' + esc(yes) + ', נגד ' + esc(no) + ', נמנע ' + esc(abs) + '">' +
-      '<div class="seg seg-yes" style="width:' + py + '%"></div>' +
-      '<div class="seg seg-no" style="width:' + pn + '%"></div>' +
-      '<div class="seg seg-abs" style="width:' + pa + '%"></div>' +
-      '</div>' +
-      '<div class="vote-counts">' +
-      '<div class="count"><span class="count-label count-label--yes">בעד</span><span class="count-num count-num--yes">' + yes + '</span></div>' +
-      '<div class="count"><span class="count-label count-label--no">נגד</span><span class="count-num count-num--no">' + no + '</span></div>' +
-      '</div>';
+    card.appendChild(el('h1', 'vote-title', v.title || ''));
+    const bar = el('div', 'vote-bar');
+    bar.setAttribute('aria-label', 'תוצאות: בעד ' + yes + ', נגד ' + no + ', נמנע ' + abs);
+    const segYes = el('div', 'seg seg-yes'); segYes.style.width = py + '%';
+    const segNo = el('div', 'seg seg-no'); segNo.style.width = pn + '%';
+    const segAbs = el('div', 'seg seg-abs'); segAbs.style.width = pa + '%';
+    bar.appendChild(segYes); bar.appendChild(segNo); bar.appendChild(segAbs);
+    card.appendChild(bar);
+    const counts = el('div', 'vote-counts');
+    counts.appendChild(countItem('בעד', 'count-label--yes', yes, 'count-num--yes'));
+    counts.appendChild(countItem('נגד', 'count-label--no', no, 'count-num--no'));
+    card.appendChild(counts);
   } else {
-    card.innerHTML =
-      '<div class="vote-row-body">' +
-      '<div class="vote-row-title">' + esc(v.title) + '</div>' +
-      '<div class="vote-row-counts">' + esc(voteCountsText(c)) + '</div>' +
-      '</div>' +
-      '<time class="vote-row-time" dir="ltr" style="font-variant-numeric:tabular-nums">' + esc(isoHM(v.at)) + '</time>';
+    const body = el('div', 'vote-row-body');
+    body.appendChild(el('div', 'vote-row-title', v.title || ''));
+    const countsDiv = el('div', 'vote-row-counts'); countsDiv.textContent = voteCountsText(c);
+    body.appendChild(countsDiv);
+    card.appendChild(body);
+    const t = el('time', 'vote-row-time'); t.dir = 'ltr'; t.style.fontVariantNumeric = 'tabular-nums'; t.textContent = isoHM(v.at);
+    card.appendChild(t);
   }
+
   const foot = el('div', 'vote-foot');
   const btn = el('button', 'vote-expand', 'הצגת מצביעים');
   const panel = el('div', 'vote-voters');
@@ -712,12 +877,13 @@ function voteCard(v, i, big) {
   function openPanel() {
     if (panel.classList.contains('open')) return;
     const groups = { בעד: [], נגד: [], נמנע: [] };
-    (v.voters || []).forEach(vt => { (groups[vt.result] || groups.נמנע).push(esc(vt.name)); });
+    (v.voters || []).forEach(vt => { (groups[vt.result] || groups.נמנע).push(vt.name); });
     panel.innerHTML = Object.entries(groups)
       .filter(([, names]) => names.length)
-      .map(([label, names]) => {
+      .map(function (pair) {
+        const label = pair[0], names = pair[1];
         const kind = label === 'בעד' ? 'vg-yes' : label === 'נגד' ? 'vg-no' : 'vg-abs';
-        return '<div class="vg"><div class="vgl ' + kind + '">' + esc(label) + '</div><div class="vgn">' + names.join(', ') + '</div></div>';
+        return '<div class="vg"><div class="vgl ' + kind + '">' + label + '</div><div class="vgn">' + names.join(', ') + '</div></div>';
       }).join('');
     panel.classList.add('open');
     btn.setAttribute('aria-expanded', 'true');
@@ -783,19 +949,21 @@ function setupNav() {
   });
 }
 
-const plBack = document.getElementById('plenum-back');
-if (plBack) plBack.addEventListener('click', function (ev) {
-  ev.stopPropagation();
-  location.hash = '#top';
-});
-
 window.addEventListener('hashchange', function () {
   const hash = location.hash || '#top';
-  if (hash.startsWith('#plenum/')) {
-    const id = hash.slice(8);
-    if (data && findPlenum(id)) { plenumOpenId = id; renderAll(); return; }
+  const m = hash.match(/^#plenum\/(.+)$/);
+  if (m && data) {
+    const id = m[1];
+    if (findPlenum(id)) {
+      plenumOpenId = id;
+      setNavActive('#plenum');
+      if (document.getElementById('pl-track')) { scrollToPlenumId(id); return; }
+      renderAll();
+      return;
+    }
   }
   plenumOpenId = null;
+  pausePlenumPlayer();
   renderAll();
 });
 
@@ -813,6 +981,9 @@ function sampleData() {
   const ymd = toILKey(now);
   const pad = n => String(n).padStart(2, '0');
   const t = (h, m) => `${ymd}T${pad(h)}:${pad(m)}:00+02:00`;
+  const y = new Date(now); y.setDate(y.getDate() - 1);
+  const ymd2 = toILKey(y);
+  const t2 = (h, m) => `${ymd2}T${pad(h)}:${pad(m)}:00+02:00`;
   return {
     updated_at: now.toISOString(),
     date: ymd,
@@ -823,21 +994,39 @@ function sampleData() {
     plenum: [{
       id: 'pl-sample',
       name: 'ישיבת מליאה שבועית',
-      start: t(16, 0),
+      start: t(12, 0),
       finish: null,
       items: [
         { name: 'הצעת חוק לדוגמה (קריאה שנייה)', type: 'הצעת חוק' },
         { name: 'נאומים בני דקה מסיעות הבית', type: 'פריטי מליאה' }
       ],
-      votes: [{ title: 'הצעת חוק לדוגמה (קריאה שנייה)', at: t(12, 15) }]
+      votes: [{ title: 'הצעת חוק לדוגמה (קריאה שנייה)', at: t(10, 30) }]
+    }, {
+      id: 'pl-sample-past',
+      name: 'ישיבת מליאה קודמת',
+      start: t2(16, 0),
+      finish: t2(19, 0),
+      items: [
+        { name: 'נאומים בני דקה', type: 'פריטי מליאה' },
+        { name: 'הצהרת אמונים של חברת הכנסת למליאה', type: 'פריטי מליאה' }
+      ],
+      votes: [{ title: 'הצעה לדוגמה למליאה', at: t2(18, 30) }]
     }],
     votes: [{
       title: 'הצעת חוק לדוגמה (קריאה שנייה)',
-      at: t(12, 15),
+      at: t(10, 30),
       counts: { בעד: 42, נגד: 31, נמנע: 3 },
       voters: [
         { name: 'כמיל אבו רוקן', result: 'בעד' }, { name: 'אמיר אוחנה', result: 'נגד' },
         { name: 'מנסור עבאס', result: 'בעד' }, { name: 'יבגני סובה', result: 'בעד' },
+        { name: 'עפר כסיף', result: 'נגד' }, { name: 'גלית דיסטל אטבריאן', result: 'בעד' }
+      ]
+    }, {
+      title: 'הצעה לדוגמה למליאה',
+      at: t2(18, 30),
+      counts: { בעד: 30, נגד: 25, נמנע: 2 },
+      voters: [
+        { name: 'כמיל אבו רוקן', result: 'בעד' }, { name: 'אמיר אוחנה', result: 'נגד' },
         { name: 'עפר כסיף', result: 'נגד' }, { name: 'גלית דיסטל אטבריאן', result: 'בעד' }
       ]
     }]
