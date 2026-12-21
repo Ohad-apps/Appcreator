@@ -23,7 +23,7 @@
     "polyfork": {
       "type": "remote",
       "url": "https://polyfork.dev/mcp",
-      "enabled": true,
+      "enabled": false,
       "timeout": 15000
     }
   }
