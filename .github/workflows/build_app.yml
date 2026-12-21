@@ -75,7 +75,7 @@ jobs:
           set -o pipefail
           main() {
             set -euo pipefail
-            PRIMARY_MODEL="nvidia/nemotron-3-ultra-550b-a55b"
+            PRIMARY_MODEL="moonshotai/kimi-k3.1-pro"
             FALLBACK_MODEL="nvidia/nemotron-3.5-super-vl-120b-a12b"
             API="https://integrate.api.nvidia.com/v1"
             [ -n "${NVIDIA_API_KEY:-}" ] || { echo "NVIDIA_API_KEY secret missing"; return 1; }
@@ -85,7 +85,7 @@ jobs:
             probe() {
               curl -s -o /tmp/probe.json -w '%{http_code}' -H "Authorization: Bearer $NVIDIA_API_KEY" \
                 -H 'Content-Type: application/json' "$API/chat/completions" \
-                -d "{\"model\":\"$1\",\"messages\":[{\"role\":\"user\",\"content\":\"OK\"}],\"max_tokens\":1}"
+                -d "{\"model\":\"$1\",\"messages\":[{\"role\":\"user\",\"content\":\"OK\"}],\"max_tokens\":64}"
             }
             MODEL="$PRIMARY_MODEL"
             if [ "$(probe "$PRIMARY_MODEL")" != "200" ]; then
