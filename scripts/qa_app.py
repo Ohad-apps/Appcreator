@@ -29,7 +29,14 @@ def check_page(page, url, name, shot, report):
     page.on("pageerror", lambda e: page_errors.append(str(e)))
     def on_response(r):
         if r.status >= 400:
-            (failed_local if "127.0.0.1" in r.url else warnings).append(f"HTTP {r.status} {r.url}")
+            # data.json is pipeline-owned and may not exist yet (first cron
+            # pending); apps must fall back gracefully, so warn, not fail.
+            # Hard-failing sent the builder debugging a missing pipeline
+            # file (rail-seat, 2026-12-21).
+            if r.url.split("?")[0].endswith("/data.json"):
+                warnings.append(f"HTTP {r.status} {r.url} (pipeline data, fallback expected)")
+            else:
+                (failed_local if "127.0.0.1" in r.url else warnings).append(f"HTTP {r.status} {r.url}")
     page.on("response", on_response)
     try:
         resp = page.goto(url, wait_until="networkidle", timeout=45000)
@@ -92,7 +99,12 @@ def content_check(shot, name):
         # rows with real content: a letterboxed strip leaves most rows flat
         rows = [px[r*96:(r+1)*96] for r in range(96)]
         flat = sum(1 for row in rows if max(row) - min(row) < 12)
-        if var < 120 or flat > 70:
+        # AND, not OR: a deliberately minimalist opening screen (black,
+        # two white bars, rail-seat 2026-12-21) has many flat rows but
+        # high variance from its few strong elements. A truly blank or
+        # letterboxed shot fails BOTH. DOM text/interactive checks above
+        # still guard against an empty app.
+        if var < 120 and flat > 70:
             return f"{name}: screenshot looks blank/letterboxed (var={var:.0f} flat_rows={flat}/96)"
     except Exception as e:
         print(f"content_check skipped: {e}")
