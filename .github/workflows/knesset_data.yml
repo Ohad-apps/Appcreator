@@ -1,7 +1,7 @@
 name: knesset-data
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7,22,37,52 * * * *"  # offset: GitHub drops/delays top-of-quarter crons
   workflow_dispatch:
 permissions:
   contents: write
