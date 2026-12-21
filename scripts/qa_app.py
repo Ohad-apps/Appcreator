@@ -70,7 +70,14 @@ def check_page(page, url, name, shot, report):
         errors.append(f"{name}: {e}")
     errors += [f"{name} pageerror: {e}" for e in page_errors]
     errors += [f"{name} failed local asset: {e}" for e in failed_local]
-    severe = [e for e in console_errors if "favicon" not in e]
+    # "Failed to load resource" is the browser's own network log: local
+    # failures already hard-fail via failed_local, external API failures
+    # (e.g. Overpass 502 at capacity) are warnings above, not app bugs.
+    # Hard-failing on them makes QA unpassable whenever an API is down and
+    # sends the builder into a debugging loop (around-me, 2026-12-21).
+    severe = [e for e in console_errors if "favicon" not in e
+              and "Failed to load resource" not in e
+              and "net::ERR" not in e]
     errors += [f"{name} console.error: {e}" for e in severe]
     report.setdefault("warnings", []).extend(warnings)
     return errors

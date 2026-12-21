@@ -22,7 +22,8 @@ Bold original aesthetics per app (no generic cookie-cutter cards), smooth micro-
 
 Live data: use keyless APIs from `FREE_APIS.md` only, always with graceful error handling + sample/offline fallback. Never upload user files to a server.
 
-Before finishing: `python scripts/build_site.py && python scripts/qa_app.py --slug <slug>` and fix failures.
+Before finishing: `python scripts/build_site.py && python scripts/qa_app.py --slug <slug>`
+ONCE, fix real failures, re-run at most once more, then finish either way.
 
 ## Speed rules (every run is timed; wasted turns = failed builds)
 - **New vite-react-ts app: copy the template, never scaffold from scratch.**
@@ -39,6 +40,15 @@ Before finishing: `python scripts/build_site.py && python scripts/qa_app.py --sl
   pass, then rebuild. Never build after every small edit.
 - Prefer fewer, larger files over many tiny ones; each file costs turns.
 - Keep explanations in your final message to 3 lines max.
+- **Anti-loop (learned 2026-12-21, around-me burned 24 min):** if an external
+  API returns 4xx/5xx or times out, that is NOT your bug. Keep the
+  fallback/sample data and finish — do not debug mirrors, encodings, or
+  origins, do not write probe scripts, max 3 live-API probes total, max 2
+  self-QA runs. Repeated probing rate-limits you and the run gets killed.
+  QA ignores external-API network errors; only local assets/pageerrors count.
+- Your OpenCode run is hard-capped (25 min build, 7 min repair). Write the
+  code first, verify once, finish. A finished imperfect app beats a killed
+  perfect investigation.
 
 ## 3D side-view camera sanity (learned the hard way)
 World units are meters. For a side view the camera sits on +Z looking at the subject:
