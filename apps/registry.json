@@ -1,1 +1,19 @@
-[]
+[
+  {
+    "slug": "moto-lean-2d",
+    "title": "מוטו לין 2D",
+    "description": "משחק אופנועים דו-מימדי טהור — רק נטיית גוף, אין מצערת ואין בלמים. פיזיקת מתלים אמיתית, פליפים באוויר ושיא אישי ב-localStorage. בעברית, RTL.",
+    "language": "he",
+    "direction": "rtl",
+    "stack": "vanilla",
+    "tags": [
+      "game",
+      "2d"
+    ],
+    "apis": [],
+    "icon": "🏍️",
+    "issue_number": 0,
+    "updated_at": "2026-12-21",
+    "thumbnail": "./thumbs/moto-lean-2d.png"
+  }
+]
