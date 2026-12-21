@@ -46,9 +46,8 @@ ONCE, fix real failures, re-run at most once more, then finish either way.
   origins, do not write probe scripts, max 3 live-API probes total, max 2
   self-QA runs. Repeated probing rate-limits you and the run gets killed.
   QA ignores external-API network errors; only local assets/pageerrors count.
-- Your OpenCode run is hard-capped (25 min build, 7 min repair). Write the
-  code first, verify once, finish. A finished imperfect app beats a killed
-  perfect investigation.
+- Write the code first, verify once, finish. A finished imperfect app beats
+  a perfect investigation that never ends.
 
 ## 3D side-view camera sanity (learned the hard way)
 World units are meters. For a side view the camera sits on +Z looking at the subject:

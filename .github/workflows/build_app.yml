@@ -125,17 +125,15 @@ jobs:
               echo "Never touch .github/workflows/, scripts/, gallery/, opencode.json, APP_GUIDE.md, FREE_APIS.md."
               echo "Include apps/<slug>/app.json. Then run: python scripts/build_site.py"
               echo "ANTI-LOOP: max 2 self-QA runs and max 3 live-API probes total. Never write probe/debug scripts. If an external API fails (4xx/5xx/timeout), that is NOT your bug: keep the fallback/sample data, do not debug mirrors or encodings, and FINISH. QA ignores external-API network errors."
-              echo "Your run is hard-capped at 25 minutes; after that you are killed and QA runs on whatever exists. Write code first, verify once, finish."
+              echo "Write code first, verify once, finish. Do not loop."
               echo "--- REQUEST ---"
               if [ -n "${INPUT_PROMPT:-}" ]; then printf '%s\n' "$INPUT_PROMPT";
               else printf '%s\n\n%s\n' "$ISSUE_TITLE" "$ISSUE_BODY"; fi
             } > /tmp/prompt.txt
             run_oc() {
-              # hard cap per OpenCode run so a debugging loop cannot eat the
-              # whole 45m job; on cap, QA proceeds with whatever was written
-              local auto="" limit="${2:-1500}"
+              local auto=""
               opencode run --help 2>&1 | grep -q -- '--auto' && auto="--auto"
-              timeout --signal=TERM --kill-after=30 "$limit" opencode run $auto "$(cat "$1")"
+              opencode run $auto "$(cat "$1")"
             }
             set_model "$MODEL"
             run_oc /tmp/prompt.txt || true
@@ -160,9 +158,9 @@ jobs:
               [ "$qa_code" = "0" ] && break
               round=$((round + 1))
               [ "$round" -le 2 ] || { echo "QA failed after 2 repair rounds"; return 1; }
-              { echo "Fix the QA failures below for apps/$SLUG with the smallest possible diff. Only edit apps/$SLUG/. Do not rewrite whole files. ANTI-LOOP: max 1 self-QA run, no live-API probing, external API failures are not your bug. You are hard-capped at 7 minutes."
+              { echo "Fix the QA failures below for apps/$SLUG with the smallest possible diff. Only edit apps/$SLUG/. Do not rewrite whole files. ANTI-LOOP: max 1 self-QA run, no live-API probing, external API failures are not your bug."
                 tail -n 80 /tmp/build_site.log /tmp/qa.log; } > /tmp/repair.txt
-              run_oc /tmp/repair.txt 420 || true
+              run_oc /tmp/repair.txt || true
             done
             mkdir -p thumbs
             cp "out/${SLUG}_mobile.png" "thumbs/${SLUG}.png" || true
