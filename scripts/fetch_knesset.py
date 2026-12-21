@@ -50,17 +50,28 @@ def main():
             "broadcast_url": (bcast[0].get("BroadcastUrl") if bcast else None),
         })
 
-    plenum = get("KNS_PlenumSession",
-        filter=f"StartDate ge {day(today)}", orderby="StartDate", top=3)
+    # recent (incl. today/live) + upcoming plenum sessions
+    recent = get("KNS_PlenumSession", orderby="StartDate desc", top=4)
+    upcoming = get("KNS_PlenumSession",
+        filter=f"StartDate gt {day(tomorrow)}", orderby="StartDate", top=3)
+    seen, plenum = set(), []
+    for p in upcoming + recent:
+        if p["Id"] not in seen:
+            seen.add(p["Id"]); plenum.append(p)
+    plenum.sort(key=lambda p: p["StartDate"], reverse=True)
     plenum_out = []
     for p in plenum:
         items = get("KNS_PlmSessionItem",
             filter=f"PlenumSessionID eq {p['Id']}", orderby="Ordinal", top=30)
+        svotes = get("KNS_PlenumVote",
+            filter=f"SessionID eq {p['Id']}", orderby="VoteDateTime", top=50)
         plenum_out.append({
-            "name": p["Name"], "start": p["StartDate"],
+            "id": p["Id"], "name": p["Name"], "start": p["StartDate"],
             "finish": p.get("FinishDate"),
             "items": [{"name": i["Name"], "type": i.get("ItemTypeDesc")}
                       for i in items],
+            "votes": [{"title": v["VoteTitle"], "at": v["VoteDateTime"]}
+                      for v in svotes],
         })
 
     votes = get("KNS_PlenumVote", orderby="VoteDateTime desc", top=5)
