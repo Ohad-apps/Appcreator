@@ -8,12 +8,16 @@
     "stack": "vanilla",
     "tags": [
       "knesset",
-      "news"
+      "news",
+      "broadcast",
+      "live"
     ],
     "apis": [
       "Knesset OData"
     ],
     "icon": "🏫️",
+    "issue_number": 20,
+    "updated_at": "2026-12-21",
     "thumbnail": "./thumbs/knesset-today.png"
   }
 ]
