@@ -8,7 +8,7 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: #070a0c; color: #fff; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; overflow: hidden; direction: rtl; }
 #wrap { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
-canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: block; max-width: 100%; max-height: 100%; background: #0b1624; }
+canvas { position: absolute; left: 0; top: 0; display: block; background: #0b1624; }
 .layer { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: auto; z-index: 20; }
 .layer.hidden { display: none !important; }
 .layer > * { text-align: center; }
@@ -19,11 +19,11 @@ button { border: none; border-radius: 14px; padding: 14px 26px; font-size: clamp
 .btn-start:active { transform: translateY(2px); box-shadow: 0 2px 0 #a94d38; }
 .btn-go { background: #2a9d8f; color: #fff; box-shadow: 0 6px 0 #1e6e64; }
 .btn-go:active { transform: translateY(2px); box-shadow: 0 2px 0 #1e6e64; }
-.hud { position: absolute; top: 10px; top: max(10px, env(safe-area-inset-top)); left: 8px; left: max(8px, env(safe-area-inset-left)); right: 8px; right: max(8px, env(safe-area-inset-right)); display: flex; justify-content: space-between; pointer-events: none; z-index: 25; direction: ltr; gap: 8px; padding: 0 6px; }
-.hud .item { pointer-events: auto; text-align: center; min-width: 78px; }
+.hud { position: absolute; top: 10px; top: max(10px, env(safe-area-inset-top)); left: 8px; left: max(8px, env(safe-area-inset-left)); right: 8px; right: max(8px, env(safe-area-inset-right)); display: flex; justify-content: space-between; pointer-events: none; z-index: 25; direction: ltr; gap: 8px; padding: 0 6px 0 70px; }
+.hud .item { pointer-events: auto; text-align: center; min-width: 70px; }
 .hud .big { font-size: clamp(19px, 5vw, 30px); font-weight: 800; letter-spacing: 0.04em; text-shadow: 0 2px 6px rgba(0,0,0,.7); }
 .hud .lbl { font-size: clamp(10px, 2.5vw, 13px); opacity: .85; margin-top: 2px; text-transform: uppercase; letter-spacing: 0.14em; }
-#mute { position: absolute; top: 10px; top: max(10px, env(safe-area-inset-top)); right: 10px; right: max(10px, env(safe-area-inset-right)); z-index: 30; width: 48px; height: 48px; border-radius: 50%; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.45); color: #fff; font-size: 20px; cursor: pointer; display: grid; place-items: center; pointer-events: auto; backdrop-filter: blur(4px); }
+#mute { position: absolute; top: 10px; top: max(10px, env(safe-area-inset-top)); left: 10px; left: max(10px, env(safe-area-inset-left)); right: auto; z-index: 30; width: 48px; height: 48px; border-radius: 50%; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.45); color: #fff; font-size: 20px; cursor: pointer; display: grid; place-items: center; pointer-events: auto; backdrop-filter: blur(4px); }
 #mute.muted { opacity: .6; border-color: rgba(255,255,255,.25); }
 .rot { position: absolute; inset: 0; background: #070a0c; display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 40; pointer-events: auto; }
 .rot.show { display: flex; }
@@ -54,11 +54,11 @@ button { border: none; border-radius: 14px; padding: 14px 26px; font-size: clamp
   <div class="ctrl r" id="btnR"><div class="icon">⇢</div><div class="lbl">אף למטה</div></div>
 </div>
 <div class="rot" id="rot"><div class="icon">📱</div><div style="font-size:clamp(18px,5vw,24px);font-weight:700">סובב את המכשיר למצב רוחב</div></div>
-<div class="layer hidden" id="menu"><div class="overlay-bg"></div><div><h1>מוטו לין 2D</h1><p>משחק אופנועים דו-מימדי טהור — רק נטייה. אין מצערת ואין בלמים.</p><button class="btn-start" id="btnStart">התחל משחק</button><p style="margin-top:10px;opacity:.75;max-width:260px">הקש ימין = אף למטה · הקש שמאל = אף למעלה · מקשים:[←/A] [→/D]</p></div></div>
+<div class="layer" id="menu"><div class="overlay-bg"></div><div><h1>מוטו לין 2D</h1><p>משחק אופנועים דו-מימדי טהור — רק נטייה. אין מצערת ואין בלמים.</p><button class="btn-start" id="btnStart">התחל משחק</button><p style="margin-top:10px;opacity:.75;max-width:260px">הקש ימין = אף למטה · הקש שמאל = אף למעלה · מקשים:[←/A] [→/D]</p></div></div>
 <div class="layer hidden" id="go"><div class="overlay-bg"></div><div><h1 id="goTitle">סיום משחק</h1><p id="goReason"></p><p id="goStat"></p><button class="btn-go" id="btnGo">התחל מחדש</button></div></div>
 </div>
 <script type="module">
-const VW = 960, VH = 540, SCALE = 32, OFFSET = 428;
+const VW = 960; let VH = 540, SCALE = 32, OFFSET = 428;
 const WB = 1.42, R = 0.30, REST = 0.44;
 const M = 150, I = 26, G = 9.81, K = 11000, D = 1150;
 const TARGET = 27.78, DRIVE = 1300, DRAG = 13;
@@ -68,17 +68,15 @@ const SEG = 40;
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d', { alpha: false });
 let dpr = Math.min(window.devicePixelRatio || 1, 2);
-let cssW = VW, cssH = VH;
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  let cw = w, ch = w * VH / VW;
-  if (ch > h) { ch = h; cw = h * VW / VH; }
-  cssW = cw; cssH = ch;
-  canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
-  canvas.style.left = '50%'; canvas.style.top = '50%';
-  canvas.style.transform = 'translate(-50%,-50%)';
-  canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  VH = VW * h / w;
+  OFFSET = VH * (428 / 540);
+  canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+  canvas.style.left = '0'; canvas.style.top = '0';
+  canvas.style.transform = 'none';
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  ctx.setTransform(dpr * w / VW, 0, 0, dpr * h / VH, 0, 0);
 }
 resize();
 window.addEventListener('resize', resize);
@@ -608,8 +606,6 @@ function loop(now) {
   } else if (state === 'MENU') {
     elSpd.textContent = '0'; elDst.textContent = '0';
   }
-  const landscape = window.innerWidth >= window.innerHeight;
-  elRot.classList.toggle('show', !landscape && state !== 'MENU');
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
